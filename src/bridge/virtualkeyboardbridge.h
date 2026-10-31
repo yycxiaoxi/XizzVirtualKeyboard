@@ -19,6 +19,8 @@ class XIZZVIRTUALKEYBOARD_EXPORT XizzVirtualKeyboardBridge : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool visible READ visible NOTIFY visibleChanged)
+    // QML 面板回传的实际高度（逻辑像素）；0 = 尚未上报，输入上下文回退旧默认。
+    Q_PROPERTY(qreal panelHeight READ panelHeight WRITE setPanelHeight NOTIFY panelHeightChanged)
     Q_PROPERTY(QRectF keyboardRect READ keyboardRect NOTIFY keyboardRectChanged)
     Q_PROPERTY(QString styleName READ styleName NOTIFY styleNameChanged)
     Q_PROPERTY(QLocale locale READ locale NOTIFY localeChanged)
@@ -35,11 +37,13 @@ public:
     static void registerQmlSingleton();
 
     bool visible() const { return m_visible; }
+    qreal panelHeight() const { return m_panelHeight; }
     QRectF keyboardRect() const { return m_keyboardRect; }
     QString styleName() const { return m_styleName; }
     QLocale locale() const { return m_locale; }
 
     void setVisible(bool v);
+    void setPanelHeight(qreal h);
     void setKeyboardRect(const QRectF &r);
     void setStyleName(const QString &name);
     void setLocale(const QLocale &locale);
@@ -63,6 +67,7 @@ public:
 
 signals:
     void visibleChanged();
+    void panelHeightChanged();
     void keyboardRectChanged();
     void styleNameChanged();
     void localeChanged();
@@ -80,6 +85,7 @@ signals:
 private:
     explicit XizzVirtualKeyboardBridge(QObject *parent = nullptr);
     bool m_visible = false;
+    qreal m_panelHeight = 0;
     QRectF m_keyboardRect;
     QString m_styleName = QStringLiteral("compact");
     QLocale m_locale;

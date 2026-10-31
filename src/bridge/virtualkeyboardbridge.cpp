@@ -88,6 +88,15 @@ void XizzVirtualKeyboardBridge::setVisible(bool v)
     emit visibleChanged();
 }
 
+void XizzVirtualKeyboardBridge::setPanelHeight(qreal h)
+{
+    h = qMax<qreal>(0, h);
+    if (m_panelHeight == h)
+        return;
+    m_panelHeight = h;
+    emit panelHeightChanged();
+}
+
 void XizzVirtualKeyboardBridge::setKeyboardRect(const QRectF &r)
 {
     if (m_keyboardRect == r)

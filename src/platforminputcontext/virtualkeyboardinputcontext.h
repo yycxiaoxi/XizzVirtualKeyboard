@@ -34,6 +34,8 @@ private slots:
     void onDeleteRequested(int chars);
     void onHideRequested();
     void onClearAllRequested();
+    // QML 面板高度变化时重算 keyboardRect（窗口缩放/等比系数变化）。
+    void syncKeyboardRectFromPanel();
 
 private:
     void sendCommit(const QString &text, int replaceFrom = 0, int replaceLength = 0);

@@ -19,6 +19,8 @@ OpenInputPanel { parent: Overlay.overlay }
 
 - **零配置弹出** — 接管 `Qt.inputMethod`，`visible` / `keyboardRectangle` 全局联动
 - **智能切页** — 随 `inputMethodHints` 自动切换 字母 / 数字 / 邮箱 / 密码
+- **跟随屏幕等比缩放** — 以 800x480 为设计基准整块缩放（键帽/字号/间距同比例），宽屏键帽不变形；
+  面板实际高度回传平台输入法，宿主按 `keyboardRectangle.height` 做弹窗避让时数值准确
 - **两套主题** — `compact` 还原设计稿、`default` 通用，`XIZZVIRTUALKEYBOARD_STYLE` 一键切换
 - **单一产物** — 整个键盘（输入法插件 + QML 模块）是一个 `.so`：宿主**零链接、零头文件、零初始化调用**
 - **Qt5 / Qt6 通用** — 同一套代码，CMake 自动适配 `qt_add_qml_module` 与 `qrc`

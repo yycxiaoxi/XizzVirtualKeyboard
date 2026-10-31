@@ -11,7 +11,6 @@
 #include <QInputMethod>
 
 XizzVirtualKeyboardInputContext::XizzVirtualKeyboardInputContext(QObject *parent)
-    : QPlatformInputContext()
 {
     Q_UNUSED(parent)
     auto *bridge = XizzVirtualKeyboardBridge::instance();
@@ -25,9 +24,12 @@ XizzVirtualKeyboardInputContext::XizzVirtualKeyboardInputContext(QObject *parent
             this, &XizzVirtualKeyboardInputContext::onSubmitRequested);
     connect(bridge, &XizzVirtualKeyboardBridge::clearAllRequested,
             this, &XizzVirtualKeyboardInputContext::onClearAllRequested);
+    // feat-480: QML 面板高度变化（等比缩放/窗口缩放）时同步 keyboardRect。
+    connect(bridge, &XizzVirtualKeyboardBridge::panelHeightChanged,
+            this, &XizzVirtualKeyboardInputContext::syncKeyboardRectFromPanel);
     // feat-333: 插件版本构建戳。真机日志凭此一句可辨 .so 新旧(feat-332 第三道门、
     // feat-331 focusClearRequested 是否在运行包内), 不再靠告警反推。
-    qInfo() << "[xizz] inputcontext build feat-455";
+    qInfo() << "[xizz] inputcontext build feat-480";
 }
 
 XizzVirtualKeyboardInputContext::~XizzVirtualKeyboardInputContext() = default;
@@ -175,23 +177,48 @@ bool XizzVirtualKeyboardInputContext::filterEvent(const QEvent *event)
 QRectF XizzVirtualKeyboardInputContext::keyboardRect() const { return m_keyboardRect; }
 bool XizzVirtualKeyboardInputContext::isAnimating() const { return m_animating; }
 
-void XizzVirtualKeyboardInputContext::showInputPanel()
+static QRect keyboardScreenGeometry()
 {
-    if (m_visible)
-        return;
-    m_visible = true;
     QRect screen = QRect(0, 0, 800, 480);
     if (QGuiApplication::primaryScreen())
         screen = QGuiApplication::primaryScreen()->geometry();
     // Fallback for offscreen where geometry is empty
     if (screen.width() <= 0 || screen.height() <= 0)
         screen = QRect(0, 0, 800, 480);
-    m_keyboardRect = QRectF(0, screen.height() - 260, screen.width(), 260);
+    return screen;
+}
+
+void XizzVirtualKeyboardInputContext::showInputPanel()
+{
+    if (m_visible)
+        return;
+    m_visible = true;
+    // 键盘高度由 QML 面板按窗口等比缩放后回传；未上报（无面板/旧 QML）时用旧默认 260。
+    const qreal reported = XizzVirtualKeyboardBridge::instance()->panelHeight();
+    const qreal panelHeight = reported > 0 ? reported : 260;
+    const QRect screen = keyboardScreenGeometry();
+    m_keyboardRect = QRectF(0, screen.height() - panelHeight, screen.width(), panelHeight);
     XizzVirtualKeyboardBridge::instance()->setVisible(true);
     XizzVirtualKeyboardBridge::instance()->setKeyboardRect(m_keyboardRect);
     emitInputPanelVisibleChanged();
     emitKeyboardRectChanged();
     update(Qt::ImQueryAll);
+}
+
+void XizzVirtualKeyboardInputContext::syncKeyboardRectFromPanel()
+{
+    if (!m_visible)
+        return;
+    const qreal panelHeight = XizzVirtualKeyboardBridge::instance()->panelHeight();
+    if (panelHeight <= 0)
+        return;
+    const QRect screen = keyboardScreenGeometry();
+    const QRectF rect(0, screen.height() - panelHeight, screen.width(), panelHeight);
+    if (rect == m_keyboardRect)
+        return;
+    m_keyboardRect = rect;
+    XizzVirtualKeyboardBridge::instance()->setKeyboardRect(rect);
+    emitKeyboardRectChanged();
 }
 
 void XizzVirtualKeyboardInputContext::hideInputPanel()

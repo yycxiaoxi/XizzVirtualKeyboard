@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 MTL
 import QtQuick 2.15
+import QtQuick.Window 2.15
 import XizzVirtualKeyboard.Internal 1.0
 
 Item {
@@ -16,6 +17,16 @@ Item {
     // feat-331: 键盘真收起时 bridge.focusClearRequested 的面板级转发。
     // 宿主订阅此信号清旧输入焦点, 不直连 Internal 单例。
     signal focusClearRequested()
+
+    // 等比系数：与宿主 AppStyle.adaptRatio 同口径（min(宽/800, 高/480)），
+    // 让键盘与页面其他元素同步放大；800x480 设计尺寸下为 1.0。
+    // 0.4 下限只保护极小窗口（键盘按宽度收缩），正常目标屏不生效。
+    readonly property real uiScale: {
+        var w = root.width > 0 ? root.width : 800
+        var h = Window.height > 0 ? Window.height
+              : (root.parent && root.parent.height > 0 ? root.parent.height : 480)
+        return Math.max(0.4, Math.min(w / 800, h / 480))
+    }
 
     width: parent ? parent.width : 800
     height: keyboardView.implicitHeight
@@ -34,6 +45,15 @@ Item {
                 keyboardView.engine.buffer = v
         }
     }
+
+    // 面板实际高度回传插件：C++ 用它更新平台输入法的 keyboardRectangle，
+    // 弹窗的键盘避让（Qt.inputMethod.keyboardRectangle.height）才是真实值。
+    // panelHeight 由插件 bridge 提供；旧 .so 无此属性时静默跳过。
+    function publishPanelHeight() {
+        if (root.bridge && root.bridge.panelHeight !== undefined)
+            root.bridge.panelHeight = root.height
+    }
+    onHeightChanged: publishPanelHeight()
 
     property bool _primed: false
 
@@ -110,12 +130,14 @@ Item {
     XizzVirtualKeyboard {
         id: keyboardView
         width: root.width
+        uiScale: root.uiScale
         showCandidateBar: root.showCandidateBar
         bridge: root.bridge
     }
 
     Component.onCompleted: {
         if (bridge) root.active = bridge.visible
+        publishPanelHeight()
         // feat-329: bridge 存在时不以 Qt.inputMethod.visible 点亮(见上), 避免启动即误弹
     }
 }
