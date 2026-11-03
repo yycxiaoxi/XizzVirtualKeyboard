@@ -19,7 +19,7 @@ AbstractButton {
     autoRepeatDelay: 520
 
     padding: 0
-    implicitHeight: 46
+    implicitHeight: 60
     implicitWidth: 40
 
     scale: pressed ? 0.97 : 1.0

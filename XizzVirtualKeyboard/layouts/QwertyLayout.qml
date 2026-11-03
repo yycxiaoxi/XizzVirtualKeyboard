@@ -88,7 +88,7 @@ Item {
                 model: 10
                 delegate: TextKey {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 46
+                    Layout.preferredHeight: 60
                     property int r: index
                     keyChar: root.keyLabel(["q","w","e","r","t","y","u","i","o","p"][r])
                     hintText: ["1","2","3","4","5","6","7","8","9","0"][r]
@@ -104,7 +104,7 @@ Item {
                 model: 9
                 delegate: TextKey {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 46
+                    Layout.preferredHeight: 60
                     property int r: index
                     keyChar: root.keyLabel(["a","s","d","f","g","h","j","k","l"][r])
                     hintText: ["~","!","@","#","%","^","\u0027","\"","?"][r]
@@ -129,7 +129,7 @@ Item {
                 model: ["z","x","c","v","b","n","m"]
                 delegate: TextKey {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 46
+                    Layout.preferredHeight: 60
                     property int r: index
                     keyChar: root.keyLabel(modelData)
                     hintText: ["(",")","-","_",":",";","/"][r]
@@ -138,7 +138,7 @@ Item {
             }
             FunctionKey {
                 Layout.preferredWidth: 52
-                Layout.preferredHeight: 46
+                Layout.preferredHeight: 60
                 keyText: "\u232b"
                 autoRepeat: true
                 autoRepeatDelay: 520
@@ -149,7 +149,7 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             spacing: 6
-            Layout.preferredHeight: 48
+            Layout.preferredHeight: 62
             FunctionKey {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 52

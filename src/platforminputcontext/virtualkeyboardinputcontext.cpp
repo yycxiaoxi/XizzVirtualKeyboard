@@ -29,7 +29,7 @@ XizzVirtualKeyboardInputContext::XizzVirtualKeyboardInputContext(QObject *parent
             this, &XizzVirtualKeyboardInputContext::syncKeyboardRectFromPanel);
     // feat-333: 插件版本构建戳。真机日志凭此一句可辨 .so 新旧(feat-332 第三道门、
     // feat-331 focusClearRequested 是否在运行包内), 不再靠告警反推。
-    qInfo() << "[xizz] inputcontext build feat-480";
+    qInfo() << "[xizz] inputcontext build feat-485";
 }
 
 XizzVirtualKeyboardInputContext::~XizzVirtualKeyboardInputContext() = default;

@@ -35,12 +35,12 @@ KeyButton {
                 id: hintLabel
                 visible: root.hintText.length > 0
                 text: root.hintText
-                font.pixelSize: 9; color: "#8A9099"
+                font.pixelSize: 10; color: "#8A9099"
                 horizontalAlignment: Text.AlignHCenter; anchors.horizontalCenter: parent.horizontalCenter
             }
             Text {
                 text: root.keyText
-                font.pixelSize: 18; font.weight: Font.Medium; color: root.textColor
+                font.pixelSize: 20; font.weight: Font.Medium; color: root.textColor
                 horizontalAlignment: Text.AlignHCenter; anchors.horizontalCenter: parent.horizontalCenter
             }
         }

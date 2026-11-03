@@ -20,7 +20,7 @@ ColumnLayout {
             model: ["1","2","3","4","5","6","7","8","9","0"]
             delegate: TextKey {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 46
+                Layout.preferredHeight: 60
                 keyChar: modelData
                 onPressed: root.keyPressed(keyChar)
             }
@@ -34,7 +34,7 @@ ColumnLayout {
             model: ["@","#","$","_","&","-","+","(",")","/"]
             delegate: TextKey {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 46
+                Layout.preferredHeight: 60
                 keyChar: modelData
                 onPressed: root.keyPressed(keyChar)
             }
@@ -48,7 +48,7 @@ ColumnLayout {
             model: ["*","\"","\u0027",":",";","!","?"]
             delegate: TextKey {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 46
+                Layout.preferredHeight: 60
                 keyChar: modelData
                 onPressed: root.keyPressed(keyChar)
             }
@@ -66,7 +66,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         spacing: 6
-        Layout.preferredHeight: 48
+        Layout.preferredHeight: 62
         FunctionKey {
             Layout.fillWidth: true
             Layout.preferredWidth: 52
