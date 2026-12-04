@@ -113,11 +113,15 @@ Rectangle {
             }
 
             StackLayout {
+                id: pages
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 currentIndex: inputEngine.page
+                // 切页时淡入，避免三套布局硬切
+                onCurrentIndexChanged: pageFade.restart()
 
                 QwertyLayout {
+                    keyboardRoot: canvas
                     upperCase: inputEngine.upperCase
                     onKeyPressed: inputEngine.commit(value)
                     onHintKeyPressed: inputEngine.commitRaw(value)
@@ -142,6 +146,19 @@ Rectangle {
                 }
             }
 
+        }
+    }
+
+    // 切页淡入，避免三套布局硬切换
+    SequentialAnimation {
+        id: pageFade
+        NumberAnimation {
+            target: pages
+            property: "opacity"
+            from: 0.25
+            to: 1.0
+            duration: 140
+            easing.type: Easing.OutCubic
         }
     }
 

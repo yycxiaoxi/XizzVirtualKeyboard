@@ -53,10 +53,9 @@ ColumnLayout {
                 onPressed: root.keyPressed(keyChar)
             }
         }
-        FunctionKey {
+        BackspaceKey {
             Layout.preferredWidth: 52
             Layout.fillHeight: true
-            keyText: "\u232b"
             autoRepeat: true
             autoRepeatDelay: 520
             onPressed: root.backspacePressed()

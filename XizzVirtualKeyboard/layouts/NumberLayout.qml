@@ -36,7 +36,7 @@ Item {
             // feat-336b: 退格只接 onPressed(+autoRepeat 管长按)。之前同时接 onClicked,
             // 每次点按删 2 字("0.05000" 4 下点空, 用户报自动删完); Qwerty/Symbols
             // 本来就只有 onPressed, 此处对齐。
-            FunctionKey { Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 60; keyText: "\u232b"; autoRepeat: true; onPressed: root.backspacePressed() }
+            BackspaceKey { Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 60; autoRepeat: true; onPressed: root.backspacePressed() }
         }
         // Row 2: : | 4 5 6 | .
         RowLayout {

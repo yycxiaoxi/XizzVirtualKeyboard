@@ -16,9 +16,14 @@
         <file>components/FunctionKey.qml</file>
         <file>components/ActionKey.qml</file>
         <file>components/EnterKey.qml</file>
+        <file>components/BackspaceKey.qml</file>
+        <file>components/ShiftKey.qml</file>
         <file>components/SpaceMicKey.qml</file>
         <file>icons/space.svg</file>
-        <file>icons/enter.svg</file>
+        <file>icons/enter.png</file>
+        <file>icons/backspace.png</file>
+        <file>icons/shift.png</file>
+        <file>icons/shift_active.png</file>
         <file>layouts/QwertyLayout.qml</file>
         <file>layouts/SymbolsLayout.qml</file>
         <file>layouts/NumberLayout.qml</file>

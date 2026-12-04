@@ -10,6 +10,8 @@ Item {
     implicitWidth: contentCol.implicitWidth
 
     property bool upperCase: false
+    // 键盘根（XizzVirtualKeyboard 的 Rectangle），用于把候选条钳制在面板内
+    property Item keyboardRoot: null
     signal keyPressed(string value)
     signal submitPressed()
     signal shiftPressed()
@@ -43,6 +45,8 @@ Item {
         _hintVisible = false
         _hintOriginX = item.mapToItem(root, item.width / 2, 0).x
         _hintIndex = 1
+        // 跟踪器接住了这次按下，键本身收不到 pressed，这里补上按压视觉
+        if (typeof item.visualPressed !== "undefined") item.visualPressed = true
         hintTimer.start()
     }
     // End of the shared hint (alt-char) gesture.
@@ -62,6 +66,8 @@ Item {
         } else if (!_hintVisible && _hintSource && commit) {
             root.keyPressed(_hintSource.keyChar)
         }
+        if (_hintSource && typeof _hintSource.visualPressed !== "undefined")
+            _hintSource.visualPressed = false
         _inHintSession = false
         _hintVisible = false
         _hintSource = null
@@ -116,13 +122,12 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             spacing: 6
-            FunctionKey {
+            ShiftKey {
                 Layout.preferredWidth: 52
                 Layout.fillHeight: true
-                keyText: "\u2B06"
                 active: root.upperCase
                 normalColor: root.upperCase ? "#7ED321" : "#C9CDD3"
-                textColor: root.upperCase ? "#FFFFFF" : "#1A1A1A"
+                pressedColor: root.upperCase ? "#6FBF1D" : "#B8BDC6"
                 onClicked: root.shiftPressed()
             }
             Repeater {
@@ -136,10 +141,9 @@ Item {
                     Component.onCompleted: root.registerHintKey(this)
                 }
             }
-            FunctionKey {
+            BackspaceKey {
                 Layout.preferredWidth: 52
                 Layout.preferredHeight: 60
-                keyText: "\u232b"
                 autoRepeat: true
                 autoRepeatDelay: 520
                 onPressed: root.backspacePressed()
@@ -176,37 +180,82 @@ Item {
                 keyText: "."
                 onPressed: root.keyPressed(".")
             }
-                    EnterKey {
-            Layout.fillWidth: true
-            Layout.preferredWidth: 78
-            Layout.fillHeight: true
-            onPressed: root.submitPressed()
-        }
+            EnterKey {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 78
+                Layout.fillHeight: true
+                onPressed: root.submitPressed()
+            }
         }
     }
 
-    // Fixed alt strip above the pressed key (not following finger)
+    // 长按弹出的候选条：浮在按键上方（顶行时落在输入预览条上），带底板和阴影。
     Item {
         id: hintStrip
         visible: root._hintVisible && root._hintSource !== null
-        width: 3 * 46 + 2 * 6   // 3 cells (upper / key / lower)
-        height: 48
+        // 弹出动画：从靠近按键的一侧弹起，而不是硬切出来
+        opacity: root._hintVisible ? 1 : 0
+        scale: root._hintVisible ? 1 : 0.86
+        transformOrigin: Item.Bottom
+        Behavior on opacity { NumberAnimation { duration: 90 } }
+        Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
+        width: 3 * 52 + 2 * 6   // 3 cells (upper / key / lower)
+        height: 44
         z: 100
-        x: root._hintSource ? Math.max(4, Math.min(root.width - width - 4, root._hintSource.mapToItem(root, 0, 0).x + (root._hintSource.width - width) / 2)) : 0
-        y: root._hintSource ? (root._hintSource.mapToItem(root, 0, 0).y - height - 8) : 0
+        // 位置先换算到键盘根坐标再钳制，否则顶行的候选条会顶出面板。
+        // mapToItem 不是响应式属性，放在函数里随 _hintSource 变化时重新求值。
+        function _selfY() { return root.keyboardRoot ? root.mapToItem(root.keyboardRoot, 0, 0).y : 0 }
+        readonly property real _keyTopKb: root._hintSource
+            ? (root.keyboardRoot
+               ? root._hintSource.mapToItem(root.keyboardRoot, 0, 0).y
+               : root._hintSource.mapToItem(root, 0, 0).y)
+            : 0
+        x: root._hintSource ? Math.max(10, Math.min(root.width - width - 10, root._hintSource.mapToItem(root, 0, 0).x + (root._hintSource.width - width) / 2)) : 0
+        y: root._hintSource
+           ? (root.keyboardRoot
+              ? Math.max(6, _keyTopKb - height - 10) - _selfY()
+              : _keyTopKb - height - 10)
+           : 0
+
+        // 浮层底板，两层近似软阴影
+        Rectangle {
+            x: panel.x
+            y: panel.y + 6
+            width: panel.width
+            height: panel.height
+            radius: 17
+            color: "#0C000000"
+        }
+        Rectangle {
+            x: panel.x
+            y: panel.y + 3
+            width: panel.width
+            height: panel.height
+            radius: 15
+            color: "#14000000"
+        }
+        Rectangle {
+            id: panel
+            anchors.fill: parent
+            anchors.margins: -5
+            radius: 13
+            color: "#F7F8FA"
+            border.color: "#DDE2E8"
+            border.width: 1
+        }
         Row {
             anchors.fill: parent
             spacing: 6
             Repeater {
                 model: 3
                 delegate: Rectangle {
-                    width: 46; height: 48; radius: 10
+                    width: 52; height: 44; radius: 11
                     color: root._hintIndex === index ? "#2F80ED" : "#FFFFFF"
                     border.color: root._hintIndex === index ? "#2F80ED" : "#E0E4EA"; border.width: 1
                     Text {
                         anchors.centerIn: parent
                         text: index === 0 ? (root._hintSource ? root._hintSource.keyChar.toLowerCase().toUpperCase() : "") : (index === 1 ? (root._hintSource ? root._hintSource.hintText : "") : (root._hintSource ? root._hintSource.keyChar.toLowerCase() : ""))
-                        font.pixelSize: 19; font.weight: Font.Medium
+                        font.pixelSize: 20; font.weight: Font.Medium
                         color: root._hintIndex === index ? "#FFFFFF" : "#1A1A1A"
                     }
                 }

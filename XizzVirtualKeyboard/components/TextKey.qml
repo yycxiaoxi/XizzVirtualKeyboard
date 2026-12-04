@@ -23,10 +23,8 @@ KeyButton {
         } else if (!pressed) { _shortArmed = false }
     }
 
-    // Visual will hide while shared strip is active (parent dims it)
-    opacity: parent && parent._inHintSession && parent._hintSource === root ? 0.0 : 1.0
-    Behavior on opacity { NumberAnimation { duration: 80 } }
-
+    // 长按期间键保持可见并维持按压态，候选条浮在上方；不再做淡出隐藏
+    // （旧绑定挂在 RowLayout 上取不到 _inHintSession，实际一直是常显）。
     contentItem: Item {
         Column {
             anchors.centerIn: parent
