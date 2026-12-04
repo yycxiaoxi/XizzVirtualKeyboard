@@ -3,6 +3,7 @@
 import QtQuick 2.15
 import QtQuick.Window 2.15
 import XizzVirtualKeyboard.Internal 1.0
+import "components"
 
 Item {
     id: root
@@ -29,12 +30,23 @@ Item {
     }
 
     width: parent ? parent.width : 800
-    height: keyboardView.implicitHeight
-    y: parent ? (active ? parent.height - height : parent.height) : 0
+    // 全屏编辑：面板扩展到整窗，键盘仍贴底，上方留给编辑区
+    property bool editMode: false
+    height: (editMode && parent) ? parent.height : keyboardView.implicitHeight
+    // 收起时整块平移出屏；展开只改 height，y 随之变化，底边始终贴屏底
+    property real slide: active ? 0 : height
+    y: parent ? (parent.height - height + slide) : 0
     visible: active
     z: 9999
 
-    Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+    Behavior on slide { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+    function enterEditMode() {
+        if (!bridge || !bridge.focusItem || !keyboardView.canEdit)
+            return
+        editorItem.open(bridge.focusItem)
+        editMode = true
+    }
 
     Timer { id: primeTimer; interval: 60; repeat: false; onTriggered: syncBufferFromFocus() }
 
@@ -51,13 +63,21 @@ Item {
     // panelHeight 由插件 bridge 提供；旧 .so 无此属性时静默跳过。
     function publishPanelHeight() {
         if (root.bridge && root.bridge.panelHeight !== undefined)
-            root.bridge.panelHeight = root.height
+            // 始终按键盘部分上报：编辑区盖住的是应用区域，宿主不该为它重排
+            root.bridge.panelHeight = Math.round(keyboardView.implicitHeight)
     }
     onHeightChanged: publishPanelHeight()
+    onEditModeChanged: publishPanelHeight()
+    Connections {
+        target: keyboardView
+        function onImplicitHeightChanged() { root.publishPanelHeight() }
+    }
 
     property bool _primed: false
 
     function hide() {
+        if (editMode && editorItem)
+            editorItem.close()   // 收起前先把编辑结果回写
         if (bridge) bridge.hideKeyboard()
         else { active = false; root.closed() }
     }
@@ -66,11 +86,15 @@ Item {
         target: bridge
         function onVisibleChanged() {
             if (bridge) {
-                root.active = bridge.visible
                 if (bridge.visible) {
                     var hints = (typeof bridge.inputMethodHints !== "undefined" ? bridge.inputMethodHints : 0)
                     if (!hints && typeof Qt.inputMethod !== "undefined") hints = (Qt.inputMethod.inputMethodHints || 0)
                     keyboardView.applyHints(hints)
+                    // 聚焦即全屏编辑：先把面板按全屏高度准备好，再整块滑入，
+                    // 这样用户不会再看到那个单行预览条
+                    if (keyboardView.canEdit && !root.editMode)
+                        root.enterEditMode()
+                    root.active = true
                     if (!root._primed) {
                         root._primed = true
                         // Let the input method settle after first show, then sync
@@ -78,6 +102,9 @@ Item {
                     }
                     syncBufferFromFocus()
                 } else {
+                    root.active = false
+                    if (root.editMode && editorItem)
+                        editorItem.close()
                     root._primed = false
                     // feat-329: 面板收起只清预览, 不删真实文本。
                     // C++ 侧 hideInputPanel 已清 bridge.surroundingText, 此处再清
@@ -102,6 +129,19 @@ Item {
         }
         // feat-331: 转发键盘真收起意图, 宿主订阅后清旧输入焦点
         function onFocusClearRequested() { root.focusClearRequested() }
+        function onFocusItemChanged() {
+            if (!root.active || !bridge.focusItem)
+                return
+            // 换字段：先落盘旧字段，再原地续上新字段，面板不闪回
+            if (root.editMode && editorItem && editorItem.hostItem !== bridge.focusItem)
+                editorItem.commitNow()
+            if (keyboardView.canEdit) {
+                root.enterEditMode()
+            } else if (root.editMode) {
+                editorItem.reset()
+                root.editMode = false
+            }
+        }
     }
 
     // feat-329: Qt.inputMethod.visible 兜底只在 bridge 缺失时生效。
@@ -127,16 +167,55 @@ Item {
         anchors.fill: parent
     }
 
+    // 编辑模式铺满整窗的灰底：卡片留边、键盘之间露出，盖住下面的应用
+    Rectangle {
+        anchors.fill: parent
+        color: "#EDEFF2"
+        visible: root.editMode
+    }
+
     XizzVirtualKeyboard {
         id: keyboardView
         width: root.width
+        // 始终贴面板底部：面板向上扩展时键盘位置不动
+        y: root.height - implicitHeight
         uiScale: root.uiScale
         showCandidateBar: root.showCandidateBar
         bridge: root.bridge
+        editMode: root.editMode
+        editor: editorItem
+        onEditRequested: root.enterEditMode()
+    }
+
+    // 全屏编辑区：盖住键盘顶栏和上方区域
+    FullScreenEditor {
+        id: editorItem
+        readonly property real margin: Math.round(8 * root.uiScale)
+        x: margin
+        y: margin
+        width: root.width - margin * 2
+        // 预览条底边在设计稿 y+46（上边距 8 + 条 38），卡片下沿压到它与
+        // 键帽上沿（y+52）之间，既完全盖住预览条，又留出 6px 灰边
+        height: Math.max(0, keyboardView.y + 46 * root.uiScale - margin)
+        visible: root.editMode
+        uiScale: root.uiScale
+        bridge: root.bridge
+        // 用户点"完成"：提交后直接收键盘，不再回到单行预览条
+        onAccepted: {
+            if (root.bridge)
+                root.bridge.hideKeyboard()
+            else
+                root.editMode = false
+        }
+        onFinished: root.editMode = false
     }
 
     Component.onCompleted: {
-        if (bridge) root.active = bridge.visible
+        if (bridge) {
+            if (bridge.visible && keyboardView.canEdit && !root.editMode)
+                root.enterEditMode()
+            root.active = bridge.visible
+        }
         publishPanelHeight()
         // feat-329: bridge 存在时不以 Qt.inputMethod.visible 点亮(见上), 避免启动即误弹
     }

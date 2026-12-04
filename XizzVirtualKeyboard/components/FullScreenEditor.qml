@@ -1,0 +1,763 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 MTL
+import QtQuick 2.15
+import QtQuick.Controls 2.15
+import QtQuick.Layouts 1.15
+
+// 全屏编辑区：键盘贴底时占据上方空间。
+// 有意不抢焦点（readOnly + focus:false）：宿主输入框保持 activeFocus，避免
+// editingFinished / focus=false 之类的副作用；光标与选区由本组件自绘，
+// 文本编辑通过 TextEdit 的 insert()/remove() 增量完成。
+Item {
+    id: root
+    property var hostItem: null
+    property var bridge: null
+    property real uiScale: 1.0
+    property bool active: false
+    // 多行宿主（TextArea / ImhMultiLine）才允许回车换行，否则回车=完成
+    property bool multiLine: true
+    property string editText: ""
+    property string title: "编辑文字"
+    property bool masked: false
+    // 按住"显示"时临时以明文显示密码，松开即恢复掩码
+    property bool reveal: false
+    readonly property string displayed: textArea.text
+    property int cursorPos: 0
+    property int anchorPos: -1          // -1 表示无选区
+    property bool _blinkOn: true
+    readonly property bool hasSelection: anchorPos >= 0 && anchorPos !== cursorPos
+    readonly property int selStart: hasSelection ? Math.min(anchorPos, cursorPos) : cursorPos
+    readonly property int selEnd: hasSelection ? Math.max(anchorPos, cursorPos) : cursorPos
+    signal finished()
+    // 用户主动"完成"（区别于焦点切走/宿主收起导致的被动关闭）
+    signal accepted()
+
+    readonly property color accentColor: "#00C7A0"
+    readonly property color inkColor: "#1A1A1A"
+    readonly property color subColor: "#8A9099"
+    function px(v) { return Math.round(v * uiScale) }
+
+    // ---------------- public API ----------------
+
+    function open(host) {
+        if (!host) return
+        hostItem = host
+        multiLine = ((host.inputMethodHints || 0) & Qt.ImhMultiLine) !== 0
+                || host.textFormat !== undefined
+        reveal = false
+        masked = (bridge && bridge.isPassword)
+                || (host.echoMode !== undefined && host.echoMode !== 0)
+        var ph = host.placeholderText !== undefined ? String(host.placeholderText) : ""
+        title = ph.length > 0 ? ph : "编辑文字"
+        editText = host.text !== undefined ? String(host.text) : ""
+        var c = host.cursorPosition !== undefined ? host.cursorPosition : editText.length
+        c = Math.max(0, Math.min(c, editText.length))
+        cursorPos = c
+        anchorPos = -1
+        var ss = host.selectionStart, se = host.selectionEnd
+        if (typeof ss === "number" && typeof se === "number" && ss !== se) {
+            var lo = Math.max(0, Math.min(ss, se))
+            var hi = Math.min(editText.length, Math.max(ss, se))
+            if (c < lo || c > hi) c = hi
+            cursorPos = c
+            anchorPos = (c === lo) ? hi : lo
+        }
+        textArea.text = masked ? maskedDisplay(editText) : editText
+        active = true
+        pasteBubbleVisible = false
+        refreshCanPaste()
+        syncSelection()
+        layoutTimer.restart()
+    }
+
+    // 用户点"完成"（或单行回车）：提交并通知面板收起键盘
+    function finish() {
+        if (!active) return
+        reveal = false
+        commit()
+        active = false
+        accepted()
+        finished()
+    }
+
+    // 被动关闭（焦点切走 / 宿主收起）：只提交，不触发"完成"流程
+    function close() {
+        if (!active) return
+        reveal = false
+        commit()
+        active = false
+        finished()
+    }
+
+    // 焦点换到另一个字段：先把当前字段落盘，再原地打开新字段
+    function commitNow() {
+        if (active) commit()
+    }
+
+    // 换到不可编辑字段：直接隐藏编辑区，不提交、不触发 finished
+    function reset() {
+        active = false
+    }
+
+    function setReveal(on) {
+        if (!masked || reveal === on) return
+        reveal = on
+        if (!active) return
+        textArea.text = reveal ? editText : maskedDisplay(editText)
+        syncSelection()
+        layoutTimer.restart()
+    }
+
+    function maskedDisplay(s) {
+        var out = ""
+        for (var i = 0; i < s.length; ++i) out += "\u2022"
+        return out
+    }
+
+    function refreshMaskedDisplay() {
+        textArea.text = reveal ? editText : maskedDisplay(editText)
+        syncSelection()
+        layoutTimer.restart()
+        root._blinkOn = true
+        caretTimer.restart()
+    }
+
+    function insert(str) {
+        if (!active || !str) return
+        if (masked) {
+            var ma = hasSelection ? selStart : cursorPos
+            var mb = hasSelection ? selEnd : cursorPos
+            editText = editText.slice(0, ma) + str + editText.slice(mb)
+            cursorPos = ma + str.length
+            anchorPos = -1
+            refreshMaskedDisplay()
+            return
+        }
+        if (hasSelection) {
+            var a = selStart, b = selEnd
+            textArea.remove(a, b)
+            textArea.insert(a, str)
+            cursorPos = a + str.length
+            anchorPos = -1
+        } else {
+            textArea.insert(cursorPos, str)
+            cursorPos += str.length
+        }
+        editText = textArea.text
+        syncSelection()
+        layoutTimer.restart()
+        root._blinkOn = true
+        caretTimer.restart()
+    }
+
+    function backspace() {
+        if (!active) return
+        if (masked) {
+            if (hasSelection) {
+                editText = editText.slice(0, selStart) + editText.slice(selEnd)
+                cursorPos = selStart
+                anchorPos = -1
+            } else if (cursorPos > 0) {
+                editText = editText.slice(0, cursorPos - 1) + editText.slice(cursorPos)
+                cursorPos -= 1
+            }
+            refreshMaskedDisplay()
+            return
+        }
+        if (hasSelection) {
+            var a = selStart, b = selEnd
+            textArea.remove(a, b)
+            cursorPos = a
+            anchorPos = -1
+        } else if (cursorPos > 0) {
+            textArea.remove(cursorPos - 1, cursorPos)
+            cursorPos -= 1
+        }
+        editText = textArea.text
+        syncSelection()
+        layoutTimer.restart()
+        caretTimer.restart()
+    }
+
+    // 回车键：多行插入换行；单行输入框直接把回车当"完成"
+    function newline() {
+        if (!active) return
+        if (multiLine) insert("\n")
+        else finish()
+    }
+
+    // ---------------- 复制 / 剪切 / 粘贴 ----------------
+
+    property bool canPaste: false
+    property bool _copied: false
+    property rect selToolbarRect: Qt.rect(0, 0, 0, 0)
+    property bool pasteBubbleVisible: false
+    property real pasteBubbleX: 0
+    property real pasteBubbleY: 0
+
+    function refreshCanPaste() {
+        canPaste = !!(bridge && typeof bridge.clipboardText === "function"
+                      && bridge.clipboardText().length > 0)
+    }
+
+    function showPasteBubble(x, y) {
+        var w = px(76)
+        var h = px(34)
+        pasteBubbleX = Math.max(px(6), Math.min(flick.width - w - px(6), x - w / 2))
+        pasteBubbleY = Math.max(flick.contentY + px(4), y - h - px(10))
+        pasteBubbleVisible = true
+    }
+
+    function hidePasteBubble() { pasteBubbleVisible = false }
+
+    function copySelection() {
+        if (!active || masked || !hasSelection) return
+        if (!bridge || typeof bridge.setClipboardText !== "function") return
+        bridge.setClipboardText(editText.slice(selStart, selEnd))
+        root._copied = true
+        copyToast.restart()
+    }
+
+    function cutSelection() {
+        if (!active || masked || !hasSelection) return
+        if (!bridge || typeof bridge.setClipboardText !== "function") return
+        bridge.setClipboardText(editText.slice(selStart, selEnd))
+        textArea.remove(selStart, selEnd)
+        editText = textArea.text
+        cursorPos = selStart
+        anchorPos = -1
+        syncSelection()
+        layoutTimer.restart()
+        caretTimer.restart()
+    }
+
+    function pasteClipboard() {
+        if (!active || masked) return
+        if (!bridge || typeof bridge.clipboardText !== "function") return
+        var t = bridge.clipboardText()
+        if (t.length > 0) insert(t)
+    }
+
+    // 选区工具条位置：优先放在选区第一行上方，放不下就挪到下方
+    function updateSelectionToolbar() {
+        if (!active || masked || !hasSelection) {
+            selToolbarRect = Qt.rect(0, 0, 0, 0)
+            return
+        }
+        refreshCanPaste()
+        var r = textArea.positionToRectangle(selStart)
+        var barW = px(150)
+        var barH = px(36)
+        var x = Math.max(px(6), Math.min(flick.width - barW - px(6), textArea.x + r.x))
+        var y = textArea.y + r.y - barH - px(8)
+        if (y < flick.contentY + px(4))
+            y = textArea.y + r.y + r.height + px(8)
+        selToolbarRect = Qt.rect(x, y, barW, barH)
+    }
+
+    // 外部修改光标（例如点按编辑区）
+    function setCursor(pos) {
+        var p = Math.max(0, Math.min(pos, editText.length))
+        cursorPos = p
+        anchorPos = -1
+        syncSelection()
+        layoutTimer.restart()
+        caretTimer.restart()
+    }
+
+    // ---------------- internals ----------------
+
+    function syncSelection() {
+        if (hasSelection) textArea.select(selStart, selEnd)
+        else textArea.deselect()
+    }
+
+    // positionToRectangle 依赖排版，文本刚变时不可靠，统一延迟到下一轮事件循环
+    property rect caretRect: Qt.rect(0, 0, 2, 20)
+    function updateCaret() {
+        if (!active) return
+        var p = Math.max(0, Math.min(cursorPos, textArea.length))
+        var r = textArea.positionToRectangle(p)
+        caretRect = Qt.rect(textArea.x + r.x, textArea.y + r.y,
+                            Math.max(2, px(2)), Math.max(px(18), r.height))
+    }
+
+    function ensureVisible() {
+        if (!active) return
+        var r = caretRect
+        var top = r.y - textArea.y
+        var bottom = top + r.height
+        if (top < flick.contentY)
+            flick.contentY = Math.max(0, top - px(6))
+        else if (bottom > flick.contentY + flick.height)
+            flick.contentY = Math.min(Math.max(0, flick.contentHeight - flick.height),
+                                      bottom - flick.height + px(6))
+    }
+
+    function refreshLayout() {
+        updateCaret()
+        ensureVisible()
+        refreshCanPaste()
+        updateSelectionToolbar()
+    }
+
+    Timer {
+        id: layoutTimer
+        interval: 0
+        repeat: false
+        onTriggered: root.refreshLayout()
+    }
+
+    // 完成后一次性回写
+    function commit() {
+        var host = hostItem
+        if (!host) return
+        var out = editText
+        // 单行输入框适配：换行折叠成空格，避免宿主里出现无法显示的 \n
+        if (!multiLine)
+            out = out.replace(/[ \t]*\n+[ \t]*/g, " ")
+        var c = Math.min(cursorPos, out.length)
+        if (host.text !== undefined) {
+            if (host.text !== out)
+                host.text = out
+            if (hasSelection && host.select) {
+                host.select(Math.min(selStart, out.length), Math.min(selEnd, out.length))
+            } else if (host.cursorPosition !== undefined) {
+                host.cursorPosition = c
+            }
+            if (bridge && bridge.refreshFocus)
+                bridge.refreshFocus()
+        } else if (bridge) {
+            // 非 QML 宿主兜底：整段替换走输入法协议（单行 TextField 有效）
+            bridge.clearAll()
+            bridge.commitText(out)
+            if (bridge.refreshFocus)
+                bridge.refreshFocus()
+        }
+    }
+
+    // ---------------- UI ----------------
+
+    // 卡片底（外边距由 OpenInputPanel 提供，露出灰底）
+    Rectangle {
+        anchors.fill: parent
+        radius: root.px(14)
+        color: "#FFFFFF"
+        border.color: "#E3E7EC"
+        border.width: 1
+        clip: true
+    }
+
+    // 顶部栏
+    Item {
+        id: header
+        width: parent.width
+        height: root.px(54)
+
+        RowLayout {
+            anchors.left: parent.left
+            anchors.leftMargin: root.px(18)
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: root.px(8)
+            Text {
+                text: root.title
+                elide: Text.ElideRight
+                Layout.maximumWidth: header.width - root.px(260)
+                font.pixelSize: root.px(18)
+                font.weight: Font.DemiBold
+                color: root.inkColor
+            }
+            Rectangle {
+                width: modeText.implicitWidth + root.px(12)
+                height: root.px(20)
+                radius: root.px(4)
+                color: "#F1F4F7"
+                Text {
+                    id: modeText
+                    anchors.centerIn: parent
+                    text: root.multiLine ? "多行" : "单行"
+                    font.pixelSize: root.px(12)
+                    color: "#6B7280"
+                }
+            }
+            Text {
+                text: root.editText.length + " 字"
+                font.pixelSize: root.px(12)
+                color: root.subColor
+            }
+        }
+
+        Rectangle {
+            id: pasteBtn
+            anchors.right: doneBtn.left
+            anchors.rightMargin: root.px(8)
+            anchors.verticalCenter: parent.verticalCenter
+            visible: !root.masked
+            width: root.px(56)
+            height: root.px(34)
+            radius: root.px(9)
+            color: pasteBtnArea.pressed ? "#E6EAEF" : "#F2F4F7"
+            opacity: root.canPaste ? 1.0 : 0.45
+            Text {
+                anchors.centerIn: parent
+                text: "粘贴"
+                font.pixelSize: root.px(14)
+                color: "#4A5563"
+            }
+            MouseArea {
+                id: pasteBtnArea
+                anchors.fill: parent
+                onClicked: if (root.canPaste) root.pasteClipboard()
+            }
+        }
+
+        // 密码框：按住显示明文，松开恢复掩码
+        Rectangle {
+            id: revealBtn
+            visible: root.masked
+            anchors.right: doneBtn.left
+            anchors.rightMargin: root.px(8)
+            anchors.verticalCenter: parent.verticalCenter
+            width: root.px(56)
+            height: root.px(34)
+            radius: root.px(9)
+            color: revealArea.pressed ? "#E6EAEF" : "#F2F4F7"
+            Image {
+                anchors.centerIn: parent
+                source: Qt.resolvedUrl("../icons/eye.svg")
+                sourceSize: Qt.size(root.px(20), root.px(20))
+                opacity: revealArea.pressed ? 1.0 : 0.75
+            }
+            MouseArea {
+                id: revealArea
+                anchors.fill: parent
+                onPressed: root.setReveal(true)
+                onReleased: root.setReveal(false)
+                onCanceled: root.setReveal(false)
+            }
+        }
+
+        Rectangle {
+            id: doneBtn
+            anchors.right: parent.right
+            anchors.rightMargin: root.px(14)
+            anchors.verticalCenter: parent.verticalCenter
+            width: root.px(72)
+            height: root.px(34)
+            radius: root.px(9)
+            color: doneArea.pressed ? "#00B38F" : root.accentColor
+            Text {
+                anchors.centerIn: parent
+                text: "完成"
+                font.pixelSize: root.px(15)
+                color: "#FFFFFF"
+            }
+            MouseArea {
+                id: doneArea
+                anchors.fill: parent
+                onClicked: root.finish()
+            }
+        }
+
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: "#EFF1F4"
+        }
+    }
+
+    // 正文
+    Flickable {
+        id: flick
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: header.bottom
+        anchors.bottom: parent.bottom
+        contentWidth: width
+        contentHeight: Math.max(height, textArea.contentHeight + root.px(24))
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+
+        TextEdit {
+            id: textArea
+            x: root.px(18)
+            y: root.px(10)
+            width: flick.width - root.px(36)
+            readOnly: true
+            focus: false
+            activeFocusOnPress: false
+            selectByMouse: false
+            wrapMode: TextEdit.Wrap
+            textFormat: TextEdit.PlainText
+            font.pixelSize: root.px(19)
+            color: root.inkColor
+            selectionColor: "#B3CDEEE8"
+            selectedTextColor: root.inkColor
+        }
+
+        // 空状态：占位 + 手势提示
+        Column {
+            x: root.px(18)
+            y: root.px(12)
+            spacing: root.px(6)
+            visible: root.editText.length === 0
+            Text {
+                text: "在此输入内容…"
+                font.pixelSize: root.px(19)
+                color: "#BBC2CB"
+            }
+            Text {
+                text: "点按定位 · 长按拖拽选区"
+                font.pixelSize: root.px(12)
+                color: "#C3C9D1"
+            }
+        }
+
+        // 交互：文字上按下即拖选；空白区拖拽滚动、长按粘贴；右侧可拖滚动条
+        MouseArea {
+            id: touchArea
+            x: textArea.x
+            y: textArea.y
+            width: textArea.width
+            height: Math.max(textArea.height, flick.height - textArea.y)
+            property int startPos: -1
+            property bool selecting: false
+            property bool blankPress: false
+            property bool moved: false
+            property real startSceneY: 0
+            property real startContentY: 0
+            property real pressX: 0
+            property real pressY: 0
+
+            function sceneY(mx, my) {
+                return mapToItem(null, mx, my).y
+            }
+
+            // 最后一行文字的底边（内容坐标），之下的区域才算空白
+            function endBottomY() {
+                var r = textArea.positionToRectangle(textArea.length)
+                return r.y + r.height
+            }
+
+            onPressed: {
+                root.pasteBubbleVisible = false
+                startPos = textArea.positionAt(mouse.x, mouse.y)
+                pressX = mouse.x
+                pressY = mouse.y
+                startSceneY = sceneY(mouse.x, mouse.y)
+                startContentY = flick.contentY
+                moved = false
+                selecting = false
+                blankPress = mouse.y > endBottomY() + root.px(4)
+                if (!blankPress) {
+                    // 文字上：立即进入选择，拖动即框选
+                    selecting = true
+                    root.cursorPos = startPos
+                    root.anchorPos = startPos
+                    root.syncSelection()
+                    layoutTimer.restart()
+                } else if (root.canPaste) {
+                    pasteHoldTimer.restart()
+                }
+            }
+            onPositionChanged: {
+                if (!pressed) return
+                if (Math.abs(sceneY(mouse.x, mouse.y) - startSceneY) > 6)
+                    moved = true
+                if (selecting) {
+                    var p = textArea.positionAt(Math.max(0, Math.min(mouse.x, width)),
+                                                Math.max(0, Math.min(mouse.y, height)))
+                    if (p !== root.cursorPos) {
+                        root.cursorPos = p
+                        root.anchorPos = startPos
+                        root.syncSelection()
+                        layoutTimer.restart()
+                    }
+                    // 拖到上下边缘时自动滚动
+                    if (mouse.y < root.px(8) && flick.contentY > 0) {
+                        flick.contentY = Math.max(0, flick.contentY - root.px(12))
+                    } else if (mouse.y > height - root.px(8)
+                               && flick.contentY < flick.contentHeight - flick.height) {
+                        flick.contentY = Math.min(flick.contentHeight - flick.height,
+                                                  flick.contentY + root.px(12))
+                    }
+                } else if (blankPress && moved) {
+                    pasteHoldTimer.stop()
+                    var dy = sceneY(mouse.x, mouse.y) - startSceneY
+                    flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height,
+                                                          startContentY - dy))
+                }
+            }
+            onReleased: {
+                pasteHoldTimer.stop()
+                if (selecting) {
+                    if (root.anchorPos === root.cursorPos)
+                        root.anchorPos = -1
+                    root.syncSelection()
+                    layoutTimer.restart()
+                } else if (blankPress && !moved) {
+                    root.setCursor(startPos)
+                }
+                selecting = false
+                blankPress = false
+            }
+            onCanceled: pasteHoldTimer.stop()
+            onWheel: {
+                flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height,
+                                                      flick.contentY - wheel.angleDelta.y))
+            }
+
+            // 只在最后一行下方的空白区长按才弹粘贴
+            Timer {
+                id: pasteHoldTimer
+                interval: 350
+                repeat: false
+                onTriggered: {
+                    if (!touchArea.pressed || !touchArea.blankPress) return
+                    root.showPasteBubble(touchArea.pressX, touchArea.pressY)
+                }
+            }
+        }
+
+        // 框选操作条
+        Rectangle {
+            id: selBar
+            visible: root.hasSelection && root.active && !root.masked
+                    && root.selToolbarRect.width > 0
+            x: root.selToolbarRect.x
+            y: root.selToolbarRect.y
+            width: root.selToolbarRect.width
+            height: root.selToolbarRect.height
+            radius: root.px(8)
+            color: "#2B2F36"
+
+            Row {
+                anchors.fill: parent
+                Repeater {
+                    model: ["copy", "cut", "paste"]
+                    delegate: Item {
+                        width: selBar.width / 3
+                        height: selBar.height
+                        Text {
+                            anchors.centerIn: parent
+                            text: index === 0 ? (root._copied ? "已复制" : "复制")
+                                  : (index === 1 ? "剪切" : "粘贴")
+                            font.pixelSize: root.px(13)
+                            color: "#FFFFFF"
+                            opacity: (index === 2 && !root.canPaste) ? 0.4 : 1.0
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: {
+                                if (index === 0) root.copySelection()
+                                else if (index === 1) root.cutSelection()
+                                else if (root.canPaste) root.pasteClipboard()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 空白处长按弹出的粘贴
+        Rectangle {
+            id: pasteBubble
+            visible: root.pasteBubbleVisible && root.active && !root.masked
+            x: root.pasteBubbleX
+            y: root.pasteBubbleY
+            width: root.px(76)
+            height: root.px(34)
+            radius: root.px(8)
+            color: "#2B2F36"
+            Text {
+                anchors.centerIn: parent
+                text: "粘贴"
+                font.pixelSize: root.px(14)
+                color: "#FFFFFF"
+            }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: {
+                    root.hidePasteBubble()
+                    root.pasteClipboard()
+                }
+            }
+        }
+
+        // 自绘光标（不聚焦时 TextEdit 不画）
+        Rectangle {
+            id: caret
+            x: root.caretRect.x
+            y: root.caretRect.y
+            width: root.caretRect.width
+            height: root.caretRect.height
+            color: root.accentColor
+            visible: root.active && !root.hasSelection && root._blinkOn
+        }
+
+        // 滚动条
+        Rectangle {
+            visible: flick.contentHeight > flick.height
+            x: flick.width - root.px(6)
+            y: Math.max(0, flick.contentY * flick.height / flick.contentHeight)
+            width: root.px(3)
+            height: Math.max(root.px(24), flick.height * flick.height / flick.contentHeight)
+            radius: width / 2
+            color: "#D5DAE1"
+        }
+    }
+
+    // 右侧滚动条拖拽区（触屏滚动用，避开正文的 18px 边距）
+    MouseArea {
+        id: scrollDrag
+        visible: flick.contentHeight > flick.height
+        x: root.width - root.px(14)
+        y: header.height
+        width: root.px(14)
+        height: Math.max(0, root.height - header.height)
+        property real startY: 0
+        property real startContentY: 0
+        onPressed: {
+            startY = mouse.y
+            startContentY = flick.contentY
+        }
+        onPositionChanged: {
+            if (!pressed) return
+            var maxY = Math.max(1, flick.contentHeight - flick.height)
+            var dy = mouse.y - startY
+            flick.contentY = Math.max(0, Math.min(maxY,
+                startContentY + dy * (flick.contentHeight / flick.height)))
+        }
+    }
+
+    Timer {
+        id: copyToast
+        interval: 900
+        repeat: false
+        onTriggered: root._copied = false
+    }
+
+    Timer {
+        id: caretTimer
+        interval: 520
+        repeat: true
+        running: root.active
+        onTriggered: root._blinkOn = !root._blinkOn
+    }
+
+    opacity: active ? 1 : 0
+    Behavior on opacity { NumberAnimation { duration: 140 } }
+
+    onHasSelectionChanged: layoutTimer.restart()
+
+    onActiveChanged: {
+        if (active) {
+            root._blinkOn = true
+            caretTimer.restart()
+            layoutTimer.restart()
+        } else {
+            caretTimer.stop()
+        }
+    }
+}

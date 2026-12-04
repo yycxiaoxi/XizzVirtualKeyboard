@@ -2,6 +2,7 @@
 // Copyright (c) 2026 MTL
 #include "virtualkeyboardbridge.h"
 #include <QByteArray>
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QInputMethod>
@@ -151,6 +152,32 @@ void XizzVirtualKeyboardBridge::requestFocusClear()
 void XizzVirtualKeyboardBridge::submit()
 {
     emit submitRequested();
+}
+
+void XizzVirtualKeyboardBridge::refreshFocus()
+{
+    emit refreshFocusRequested();
+}
+
+QString XizzVirtualKeyboardBridge::clipboardText() const
+{
+    if (QClipboard *cb = QGuiApplication::clipboard())
+        return cb->text();
+    return QString();
+}
+
+void XizzVirtualKeyboardBridge::setClipboardText(const QString &text)
+{
+    if (QClipboard *cb = QGuiApplication::clipboard())
+        cb->setText(text);
+}
+
+void XizzVirtualKeyboardBridge::setFocusItem(QObject *item)
+{
+    if (m_focusItem == item)
+        return;
+    m_focusItem = item;
+    emit focusItemChanged();
 }
 
 void XizzVirtualKeyboardBridge::setSurroundingText(const QString &text)

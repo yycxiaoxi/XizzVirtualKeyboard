@@ -42,6 +42,7 @@ set(XIZZVIRTUALKEYBOARD_QML_FILES
     XizzVirtualKeyboard/components/EnterKey.qml
     XizzVirtualKeyboard/components/BackspaceKey.qml
     XizzVirtualKeyboard/components/ShiftKey.qml
+    XizzVirtualKeyboard/components/FullScreenEditor.qml
     XizzVirtualKeyboard/components/SpaceMicKey.qml
     XizzVirtualKeyboard/layouts/QwertyLayout.qml
     XizzVirtualKeyboard/layouts/SymbolsLayout.qml

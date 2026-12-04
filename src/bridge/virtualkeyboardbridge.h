@@ -2,6 +2,7 @@
 // Copyright (c) 2026 MTL
 #pragma once
 #include <QObject>
+#include <QPointer>
 #include <QRectF>
 #include <QLocale>
 
@@ -27,6 +28,9 @@ class XIZZVIRTUALKEYBOARD_EXPORT XizzVirtualKeyboardBridge : public QObject
     Q_PROPERTY(QString surroundingText READ surroundingText NOTIFY surroundingChanged)
     Q_PROPERTY(bool isPassword READ isPassword NOTIFY isPasswordChanged)
     Q_PROPERTY(int inputMethodHints READ inputMethodHints NOTIFY inputMethodHintsChanged)
+    // 当前焦点文本控件（QML TextInput/TextEdit 时可直接读写 text/cursor/selection）。
+    // 全屏编辑模式据此回写宿主输入框；非 QML 宿主为 QWidget，无 text 属性，面板自动隐藏入口。
+    Q_PROPERTY(QObject *focusItem READ focusItem NOTIFY focusItemChanged)
 
 public:
     static XizzVirtualKeyboardBridge *instance();
@@ -59,11 +63,17 @@ public:
     // 库只发意图不碰宿主窗口焦点(插件拿不到 QML engine, C++ 直接清易重入且抢新焦点)。
     Q_INVOKABLE void requestFocusClear();
     Q_INVOKABLE void setSurroundingText(const QString &text);
+    Q_INVOKABLE void refreshFocus();
+    // 全屏编辑的复制/粘贴：QML 没有剪贴板 API，统一走 bridge
+    Q_INVOKABLE QString clipboardText() const;
+    Q_INVOKABLE void setClipboardText(const QString &text);
     QString surroundingText() const { return m_surroundingText; }
     bool isPassword() const { return m_isPassword; }
     int inputMethodHints() const { return m_inputMethodHints; }
     void setIsPassword(bool v);
     void setInputMethodHints(int hints);
+    QObject *focusItem() const { return m_focusItem; }
+    void setFocusItem(QObject *item);
 
 signals:
     void visibleChanged();
@@ -81,6 +91,9 @@ signals:
     void surroundingChanged(const QString &text);
     void isPasswordChanged();
     void inputMethodHintsChanged();
+    void focusItemChanged();
+    // QML 直写宿主文本后请求输入上下文重新查询 surrounding/cursor。
+    void refreshFocusRequested();
 
 private:
     explicit XizzVirtualKeyboardBridge(QObject *parent = nullptr);
@@ -90,6 +103,7 @@ private:
     QString m_styleName = QStringLiteral("compact");
     QLocale m_locale;
     QString m_surroundingText;
+    QPointer<QObject> m_focusItem;
     bool m_isPassword = false;
     int m_inputMethodHints = 0;
 };

@@ -27,7 +27,39 @@ Rectangle {
     property bool isPassword: bridge ? bridge.isPassword : false
 
     property var bridge: null
+    // 全屏编辑：宿主是可直读写的 QML 文本控件时，预览条出现"放大"入口
+    property var editor: null
+    property bool editMode: false
+    signal editRequested()
+    readonly property bool canEdit: {
+        var b = root.bridge
+        if (!b)
+            return false
+        var f = b.focusItem
+        if (!f)
+            return false
+        // 密码框也可以进全屏编辑，编辑区按掩码显示（见 FullScreenEditor.masked）
+        return f.text !== undefined
+    }
     InputEngine { id: inputEngine; bridge: root.bridge }
+
+    // 编辑模式下按键改投编辑区，不直接提交给宿主
+    function commitKey(v) {
+        if (root.editMode && root.editor) root.editor.insert(v)
+        else inputEngine.commit(v)
+    }
+    function commitRawKey(v) {
+        if (root.editMode && root.editor) root.editor.insert(v)
+        else inputEngine.commitRaw(v)
+    }
+    function backspaceKey() {
+        if (root.editMode && root.editor) root.editor.backspace()
+        else inputEngine.backspace()
+    }
+    function submitKey() {
+        if (root.editMode && root.editor) root.editor.newline()
+        else inputEngine.submit()
+    }
 
     function maskedText(t) {
         if (!t) return ""
@@ -81,6 +113,22 @@ Rectangle {
                             elide: Text.ElideRight
                         }
                         ToolButton {
+                            Layout.preferredWidth: 26
+                            Layout.preferredHeight: 26
+                            padding: 0
+                            focusPolicy: Qt.NoFocus
+                            activeFocusOnTab: false
+                            visible: root.canEdit
+                            onClicked: root.editRequested()
+                            contentItem: Image {
+                                source: Qt.resolvedUrl("icons/expand.svg")
+                                sourceSize.width: 16
+                                sourceSize.height: 16
+                                fillMode: Image.PreserveAspectFit
+                            }
+                            background: Rectangle { color: "transparent" }
+                        }
+                        ToolButton {
                             focusPolicy: Qt.NoFocus
                             activeFocusOnTab: false
                             visible: root.bridge ? root.bridge.surroundingText.length > 0 : false
@@ -123,24 +171,24 @@ Rectangle {
                 QwertyLayout {
                     keyboardRoot: canvas
                     upperCase: inputEngine.upperCase
-                    onKeyPressed: inputEngine.commit(value)
-                    onHintKeyPressed: inputEngine.commitRaw(value)
-                    onSubmitPressed: inputEngine.submit()
+                    onKeyPressed: root.commitKey(value)
+                    onHintKeyPressed: root.commitRawKey(value)
+                    onSubmitPressed: root.submitKey()
                     onShiftPressed: inputEngine.toggleShift()
-                    onBackspacePressed: inputEngine.backspace()
+                    onBackspacePressed: root.backspaceKey()
                     onSwitchToSymbols: inputEngine.page = 1
                     onSwitchToNumbers: inputEngine.page = 2
                 }
                 SymbolsLayout {
-                    onKeyPressed: inputEngine.commit(value)
-                    onSubmitPressed: inputEngine.submit()
-                    onBackspacePressed: inputEngine.backspace()
+                    onKeyPressed: root.commitKey(value)
+                    onSubmitPressed: root.submitKey()
+                    onBackspacePressed: root.backspaceKey()
                     onSwitchBack: inputEngine.page = 0
                 }
                 NumberLayout {
-                    onKeyPressed: inputEngine.commit(value)
-                    onSubmitPressed: inputEngine.submit()
-                    onBackspacePressed: inputEngine.backspace()
+                    onKeyPressed: root.commitKey(value)
+                    onSubmitPressed: root.submitKey()
+                    onBackspacePressed: root.backspaceKey()
                     onSwitchBack: inputEngine.page = 0
                     onSwitchToSymbols: inputEngine.page = 1
                 }

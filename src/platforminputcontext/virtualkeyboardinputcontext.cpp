@@ -27,6 +27,9 @@ XizzVirtualKeyboardInputContext::XizzVirtualKeyboardInputContext(QObject *parent
     // feat-480: QML 面板高度变化（等比缩放/窗口缩放）时同步 keyboardRect。
     connect(bridge, &XizzVirtualKeyboardBridge::panelHeightChanged,
             this, &XizzVirtualKeyboardInputContext::syncKeyboardRectFromPanel);
+    // 全屏编辑：QML 直写宿主文本后请求重新查询 surrounding/cursor。
+    connect(bridge, &XizzVirtualKeyboardBridge::refreshFocusRequested,
+            this, &XizzVirtualKeyboardInputContext::queryFocusObject);
     // feat-333: 插件版本构建戳。真机日志凭此一句可辨 .so 新旧(feat-332 第三道门、
     // feat-331 focusClearRequested 是否在运行包内), 不再靠告警反推。
     qInfo() << "[xizz] inputcontext build feat-485";
@@ -96,13 +99,20 @@ void XizzVirtualKeyboardInputContext::setFocusObject(QObject *object)
             clearFocusState();
         if (m_focusObject) {
             m_focusObject = nullptr;
+            XizzVirtualKeyboardBridge::instance()->setFocusItem(nullptr);
             QPlatformInputContext::setFocusObject(nullptr);
         }
         return;
     }
-    if (m_focusObject == object)
+    if (m_focusObject == object) {
+        // 收起时清过 focusItem；同一输入框再次聚焦要补回来，否则 QML 的
+        // canEdit 为 false，自动全屏不会触发。
+        if (object && XizzVirtualKeyboardBridge::instance()->focusItem() != object)
+            XizzVirtualKeyboardBridge::instance()->setFocusItem(object);
         return;
+    }
     m_focusObject = object;
+    XizzVirtualKeyboardBridge::instance()->setFocusItem(object);
     if (object) {
         queryFocusObject();
         showInputPanel();
@@ -193,6 +203,10 @@ void XizzVirtualKeyboardInputContext::showInputPanel()
     if (m_visible)
         return;
     m_visible = true;
+    // 再次弹出（点回同一个输入框）不会触发 setFocusObject：先把焦点对象补回
+    // bridge，QML 面板才能据此直接进入全屏编辑。
+    if (m_focusObject)
+        XizzVirtualKeyboardBridge::instance()->setFocusItem(m_focusObject);
     // 键盘高度由 QML 面板按窗口等比缩放后回传；未上报（无面板/旧 QML）时用旧默认 260。
     const qreal reported = XizzVirtualKeyboardBridge::instance()->panelHeight();
     const qreal panelHeight = reported > 0 ? reported : 260;
@@ -245,6 +259,7 @@ void XizzVirtualKeyboardInputContext::clearFocusState()
     m_cursorPosition = 0;
     m_anchorPosition = 0;
     auto *bridge = XizzVirtualKeyboardBridge::instance();
+    bridge->setFocusItem(nullptr);
     bridge->setSurroundingText(QString());
     // setInputMethodHints(0) 连带 isPassword=false, 预览条掩码一并解除
     bridge->setInputMethodHints(int(Qt::ImhNone));

@@ -19,6 +19,9 @@ OpenInputPanel { parent: Overlay.overlay }
 
 - **零配置弹出** — 接管 `Qt.inputMethod`，`visible` / `keyboardRectangle` 全局联动
 - **智能切页** — 随 `inputMethodHints` 自动切换 字母 / 数字 / 邮箱 / 密码
+- **全屏编辑** — 聚焦即进入全屏编辑：键盘贴底、上方为卡片式滚动编辑区（标题显示宿主 `placeholderText`），
+  支持点按定位、长按拖拽选区、拖拽滚动；框选后可复制/剪切/粘贴，头部“粘贴”按钮或空白处长按也能粘贴；
+  点“完成”一次性回写并收起键盘。密码框按掩码显示，按住标题栏的眼睛图标临时查看明文；单行输入框回车即完成
 - **跟随屏幕等比缩放** — 以 800x480 为设计基准整块缩放（键帽/字号/间距同比例），宽屏键帽不变形；
   面板实际高度回传平台输入法，宿主按 `keyboardRectangle.height` 做弹窗避让时数值准确
 - **两套主题** — `compact` 还原设计稿、`default` 通用，`XIZZVIRTUALKEYBOARD_STYLE` 一键切换

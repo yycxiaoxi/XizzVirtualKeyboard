@@ -18,12 +18,15 @@
         <file>components/EnterKey.qml</file>
         <file>components/BackspaceKey.qml</file>
         <file>components/ShiftKey.qml</file>
+        <file>components/FullScreenEditor.qml</file>
         <file>components/SpaceMicKey.qml</file>
         <file>icons/space.svg</file>
         <file>icons/enter.png</file>
         <file>icons/backspace.png</file>
         <file>icons/shift.png</file>
         <file>icons/shift_active.png</file>
+        <file>icons/expand.svg</file>
+        <file>icons/eye.svg</file>
         <file>layouts/QwertyLayout.qml</file>
         <file>layouts/SymbolsLayout.qml</file>
         <file>layouts/NumberLayout.qml</file>
