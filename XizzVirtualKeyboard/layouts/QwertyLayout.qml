@@ -19,6 +19,21 @@ Item {
     signal switchToSymbols()
     signal switchToNumbers()
 
+    // ---- 统一键位网格 ----
+    // 键盘内宽按 10 个字母键等分：u = (W - 9g) / 10。
+    // 第 2 行 9 键用同一 u 居中（自然形成半键错位），第 3 行两侧功能键
+    // 平分剩余宽度，底行功能键 1.5u。所有行的键宽都从同一个 u 推导，
+    // 不再让 RowLayout 把每行拉伸成不同宽度。
+    readonly property real gap: 6
+    readonly property real keyHeight: 60
+    readonly property real bottomHeight: 62
+    readonly property real keyW: Math.max(0, (width - 9 * gap) / 10)
+    readonly property real actionW: keyW * 1.5
+    // 第 3 行：Shift + 7 键 + Backspace，两侧键等宽
+    readonly property real sideW: Math.max(0, (width - 7 * keyW - 8 * gap) / 2)
+    // 底行：!?# | 123 | , | space | . | ↵
+    readonly property real spaceW: Math.max(0, width - 3 * actionW - 2 * keyW - 5 * gap)
+
     // ---- shared hint (alt char) strip ----
     property var _hintKeys: []
     property var _hintSource: null
@@ -84,107 +99,136 @@ Item {
     ColumnLayout {
         id: contentCol
         anchors.fill: parent
-        spacing: 6
+        spacing: root.gap
 
-        // Row 1: Q W E R T Y U I O P with number hints 1..0 on top
-        RowLayout {
+        // Row 1: Q W E R T Y U I O P, 10 键等分
+        Item {
             Layout.fillWidth: true
-            spacing: 6
-            Repeater {
-                model: 10
-                delegate: TextKey {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 60
-                    property int r: index
-                    keyChar: root.keyLabel(["q","w","e","r","t","y","u","i","o","p"][r])
-                    hintText: ["1","2","3","4","5","6","7","8","9","0"][r]
-                    Component.onCompleted: root.registerHintKey(this)
+            Layout.preferredHeight: root.keyHeight
+            implicitWidth: keysRow1.implicitWidth
+            Row {
+                id: keysRow1
+                anchors.fill: parent
+                spacing: root.gap
+                Repeater {
+                    model: 10
+                    delegate: TextKey {
+                        width: root.keyW
+                        height: root.keyHeight
+                        property int r: index
+                        keyChar: root.keyLabel(["q","w","e","r","t","y","u","i","o","p"][r])
+                        hintText: ["1","2","3","4","5","6","7","8","9","0"][r]
+                        Component.onCompleted: root.registerHintKey(this)
+                    }
                 }
             }
         }
-        // Row 2: A S D F G H J K L with symbol hints
-        RowLayout {
+
+        // Row 2: A S D F G H J K L, 同宽并居中（半键错位）
+        Item {
             Layout.fillWidth: true
-            spacing: 6
-            Repeater {
-                model: 9
-                delegate: TextKey {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 60
-                    property int r: index
-                    keyChar: root.keyLabel(["a","s","d","f","g","h","j","k","l"][r])
-                    hintText: ["~","!","@","#","%","^","\u0027","\"","?"][r]
-                    Component.onCompleted: root.registerHintKey(this)
+            Layout.preferredHeight: root.keyHeight
+            implicitWidth: keysRow2.implicitWidth
+            Row {
+                id: keysRow2
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: root.gap
+                Repeater {
+                    model: 9
+                    delegate: TextKey {
+                        width: root.keyW
+                        height: root.keyHeight
+                        property int r: index
+                        keyChar: root.keyLabel(["a","s","d","f","g","h","j","k","l"][r])
+                        hintText: ["~","!","@","#","%","^","\u0027","\"","?"][r]
+                        Component.onCompleted: root.registerHintKey(this)
+                    }
                 }
             }
         }
-        // Row 3: ↑ (shift) Z X C V B N M ⌫
-        RowLayout {
+
+        // Row 3: Shift | Z X C V B N M | Backspace
+        Item {
             Layout.fillWidth: true
-            spacing: 6
-            ShiftKey {
-                Layout.preferredWidth: 52
-                Layout.fillHeight: true
-                active: root.upperCase
-                normalColor: root.upperCase ? "#7ED321" : "#C9CDD3"
-                pressedColor: root.upperCase ? "#6FBF1D" : "#B8BDC6"
-                onClicked: root.shiftPressed()
-            }
-            Repeater {
-                model: ["z","x","c","v","b","n","m"]
-                delegate: TextKey {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 60
-                    property int r: index
-                    keyChar: root.keyLabel(modelData)
-                    hintText: ["(",")","-","_",":",";","/"][r]
-                    Component.onCompleted: root.registerHintKey(this)
+            Layout.preferredHeight: root.keyHeight
+            implicitWidth: keysRow3.implicitWidth
+            Row {
+                id: keysRow3
+                anchors.fill: parent
+                spacing: root.gap
+                ShiftKey {
+                    width: root.sideW
+                    height: root.keyHeight
+                    active: root.upperCase
+                    normalColor: root.upperCase ? "#7ED321" : "#C9CDD3"
+                    pressedColor: root.upperCase ? "#6FBF1D" : "#B8BDC6"
+                    onClicked: root.shiftPressed()
+                }
+                Repeater {
+                    model: ["z","x","c","v","b","n","m"]
+                    delegate: TextKey {
+                        width: root.keyW
+                        height: root.keyHeight
+                        property int r: index
+                        keyChar: root.keyLabel(modelData)
+                        hintText: ["(",")","-","_",":",";","/"][r]
+                        Component.onCompleted: root.registerHintKey(this)
+                    }
+                }
+                BackspaceKey {
+                    width: root.sideW
+                    height: root.keyHeight
+                    autoRepeat: true
+                    autoRepeatDelay: 520
+                    onPressed: root.backspacePressed()
                 }
             }
-            BackspaceKey {
-                Layout.preferredWidth: 52
-                Layout.preferredHeight: 60
-                autoRepeat: true
-                autoRepeatDelay: 520
-                onPressed: root.backspacePressed()
-            }
         }
-        // Row 4: !?# | 123 | space | . | \u21a9  - fills width, no side gaps
-        RowLayout {
+
+        // Row 4: !?# | 123 | , | space | . | ↵
+        Item {
             Layout.fillWidth: true
-            spacing: 6
-            Layout.preferredHeight: 62
-            FunctionKey {
-                Layout.fillWidth: true
-                Layout.preferredWidth: 52
-                Layout.fillHeight: true
-                keyText: "!?#"
-                onClicked: root.switchToSymbols()
-            }
-            FunctionKey {
-                Layout.fillWidth: true
-                Layout.preferredWidth: 68
-                Layout.fillHeight: true
-                keyText: "123"
-                onClicked: root.switchToNumbers()
-            }
-            SpaceMicKey {
-                Layout.fillWidth: true
-                Layout.preferredWidth: 120
-                Layout.fillHeight: true
-                onPressed: root.keyPressed(" ")
-            }
-            FunctionKey {
-                Layout.preferredWidth: 52
-                Layout.fillHeight: true
-                keyText: "."
-                onPressed: root.keyPressed(".")
-            }
-            EnterKey {
-                Layout.fillWidth: true
-                Layout.preferredWidth: 78
-                Layout.fillHeight: true
-                onPressed: root.submitPressed()
+            Layout.preferredHeight: root.bottomHeight
+            implicitWidth: keysRow4.implicitWidth
+            Row {
+                id: keysRow4
+                anchors.fill: parent
+                spacing: root.gap
+                FunctionKey {
+                    width: root.actionW
+                    height: root.bottomHeight
+                    keyText: "!?#"
+                    onClicked: root.switchToSymbols()
+                }
+                FunctionKey {
+                    width: root.actionW
+                    height: root.bottomHeight
+                    keyText: "123"
+                    onClicked: root.switchToNumbers()
+                }
+                TextKey {
+                    width: root.keyW
+                    height: root.bottomHeight
+                    keyChar: ","
+                    onPressed: root.keyPressed(keyChar)
+                }
+                SpaceMicKey {
+                    width: root.spaceW
+                    height: root.bottomHeight
+                    onPressed: root.keyPressed(" ")
+                }
+                TextKey {
+                    width: root.keyW
+                    height: root.bottomHeight
+                    keyChar: "."
+                    onPressed: root.keyPressed(keyChar)
+                }
+                EnterKey {
+                    width: root.actionW
+                    height: root.bottomHeight
+                    onPressed: root.submitPressed()
+                }
             }
         }
     }

@@ -188,6 +188,7 @@ Rectangle {
                     onSubmitPressed: root.submitKey()
                     onBackspacePressed: root.backspaceKey()
                     onSwitchBack: inputEngine.page = 0
+                    onSwitchToNumbers: inputEngine.page = 2
                 }
                 NumberLayout {
                     english: root.english

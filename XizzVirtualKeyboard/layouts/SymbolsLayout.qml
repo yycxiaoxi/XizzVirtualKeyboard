@@ -13,97 +13,104 @@ ColumnLayout {
     signal submitPressed()
     signal backspacePressed()
     signal switchBack()
+    signal switchToNumbers()
 
-    // Row 1: 1 2 3 4 5 6 7 8 9 0  (screenshot 2 top)
+    // 与 QwertyLayout 共用同一套 10 列键位网格：u = (W - 9g) / 10。
+    // 第 3 行补足到 10 个键（9 个符号 + 退格），不再让 7 个符号拉伸变宽；
+    // 底行功能键 1.5u、标点 1u、空格吃掉剩余宽度，与字母页对齐。
+    readonly property real gap: 6
+    readonly property real keyHeight: 60
+    readonly property real bottomHeight: 62
+    readonly property real keyW: Math.max(0, (width - 9 * gap) / 10)
+    readonly property real actionW: keyW * 1.5
+
+    // Row 1: 1 2 3 4 5 6 7 8 9 0
     RowLayout {
         Layout.fillWidth: true
-        spacing: 6
+        spacing: root.gap
         Repeater {
             model: ["1","2","3","4","5","6","7","8","9","0"]
             delegate: TextKey {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 60
+                Layout.preferredHeight: root.keyHeight
                 keyChar: modelData
                 onPressed: root.keyPressed(keyChar)
             }
         }
     }
-    // Row 2: @ # $ _ & - + ( ) /   (screenshot 2 second row: note dash variants)
+    // Row 2: @ # $ _ & - + ( ) /
     RowLayout {
         Layout.fillWidth: true
-        spacing: 6
+        spacing: root.gap
         Repeater {
             model: ["@","#","$","_","&","-","+","(",")","/"]
             delegate: TextKey {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 60
+                Layout.preferredHeight: root.keyHeight
                 keyChar: modelData
                 onPressed: root.keyPressed(keyChar)
             }
         }
     }
-    // Row 3: * " ' : ; ! ?  ⌫
+    // Row 3: * " ' : ; ! ? = ~ ⌫  (10 键等宽)
     RowLayout {
         Layout.fillWidth: true
-        spacing: 6
+        spacing: root.gap
         Repeater {
-            model: ["*","\"","\u0027",":",";","!","?"]
+            model: ["*","\"","\u0027",":",";","!","?","=","~"]
             delegate: TextKey {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 60
+                Layout.preferredHeight: root.keyHeight
                 keyChar: modelData
                 onPressed: root.keyPressed(keyChar)
             }
         }
         BackspaceKey {
-            Layout.preferredWidth: 52
-            Layout.fillHeight: true
+            Layout.fillWidth: true
+            Layout.preferredHeight: root.keyHeight
             autoRepeat: true
             autoRepeatDelay: 520
             onPressed: root.backspacePressed()
         }
     }
-    // Row 4: (centered) ABC | 123 | ， | space(---) | 。 | ↵  (screenshot 2 bottom)
+    // Row 4: ABC | 123 | , | space | . | ↵
     RowLayout {
         Layout.fillWidth: true
-        spacing: 6
-        Layout.preferredHeight: 62
+        spacing: root.gap
         FunctionKey {
-            Layout.fillWidth: true
-            Layout.preferredWidth: 52
-            Layout.fillHeight: true
+            Layout.preferredWidth: root.actionW
+            Layout.preferredHeight: root.bottomHeight
             keyText: "ABC"
             onClicked: root.switchBack()
         }
         FunctionKey {
-            Layout.fillWidth: true
-            Layout.preferredWidth: 52
-            Layout.fillHeight: true
+            Layout.preferredWidth: root.actionW
+            Layout.preferredHeight: root.bottomHeight
             keyText: "123"
-            onClicked: root.switchBack()
+            onClicked: root.switchToNumbers()
         }
-        FunctionKey {
-            Layout.preferredWidth: 46
-            Layout.fillHeight: true
-            keyText: root.english ? "," : "\uff0c"
-            onPressed: root.keyPressed(root.english ? "," : "\uff0c")
+        TextKey {
+            Layout.preferredWidth: root.keyW
+            Layout.preferredHeight: root.bottomHeight
+            keyChar: root.english ? "," : "\uff0c"
+            onPressed: root.keyPressed(keyChar)
         }
         SpaceMicKey {
             Layout.fillWidth: true
-            Layout.preferredWidth: 180
-            Layout.fillHeight: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 0
+            Layout.preferredHeight: root.bottomHeight
             onPressed: root.keyPressed(" ")
         }
-        FunctionKey {
-            Layout.preferredWidth: 46
-            Layout.fillHeight: true
-            keyText: root.english ? "." : "\u00b7"
-            onPressed: root.keyPressed(root.english ? "." : "\u00b7")
+        TextKey {
+            Layout.preferredWidth: root.keyW
+            Layout.preferredHeight: root.bottomHeight
+            keyChar: root.english ? "." : "\u00b7"
+            onPressed: root.keyPressed(keyChar)
         }
-                EnterKey {
-            Layout.fillWidth: true
-            Layout.preferredWidth: 78
-            Layout.fillHeight: true
+        EnterKey {
+            Layout.preferredWidth: root.actionW
+            Layout.preferredHeight: root.bottomHeight
             onPressed: root.submitPressed()
         }
     }
