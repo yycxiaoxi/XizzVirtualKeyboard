@@ -20,7 +20,28 @@ Item {
     // 英文界面：内置文案切英文，宿主 placeholderText 原样显示
     property bool english: false
     property string title: ""
-    readonly property string defaultTitle: english ? "Edit text" : "编辑文字"
+    // 无 placeholderText 时的兜底标题：按输入类型给更明确的语义
+    readonly property int hints: {
+        var h = 0
+        if (hostItem && hostItem.inputMethodHints !== undefined)
+            h = hostItem.inputMethodHints
+        else if (bridge && bridge.inputMethodHints !== undefined)
+            h = bridge.inputMethodHints
+        return h
+    }
+    readonly property string defaultTitle: {
+        if (masked)
+            return english ? "Password" : "输入密码"
+        if ((hints & (Qt.ImhDigitsOnly | Qt.ImhFormattedNumbersOnly)) !== 0)
+            return english ? "Numbers" : "输入数字"
+        if ((hints & Qt.ImhEmailCharactersOnly) !== 0)
+            return english ? "Email" : "输入邮箱"
+        if ((hints & Qt.ImhDialableCharactersOnly) !== 0)
+            return english ? "Phone" : "输入号码"
+        if ((hints & Qt.ImhUrlCharactersOnly) !== 0)
+            return english ? "URL" : "输入网址"
+        return english ? "Edit text" : "编辑文字"
+    }
     readonly property string headerTitle: title.length > 0 ? title : defaultTitle
     readonly property string characterCountText: editText.length + (english
         ? (editText.length === 1 ? " char" : " chars")
@@ -372,15 +393,19 @@ Item {
                 // 右侧操作区固定占 150（粘贴/眼睛 56 + 间距 8 + 完成 72 + 右边距 14）；
                 // 标题只占剩余宽度，徽标与字数仍紧跟标题，不被推到右侧。
                 Layout.maximumWidth: Math.max(0, header.width - root.px(18 + 150 + 10)
-                                              - modeBadge.width - countText.width - root.px(16))
+                                              - modeBadge.implicitWidth - countText.implicitWidth
+                                              - root.px(16))
                 font.pixelSize: root.px(18)
                 font.weight: Font.DemiBold
                 color: root.inkColor
             }
             Rectangle {
                 id: modeBadge
-                width: modeText.implicitWidth + root.px(12)
-                height: root.px(20)
+                // RowLayout 只认 implicitWidth；只设 width 会被当成 0 分配，挤掉标题
+                implicitWidth: modeText.implicitWidth + root.px(12)
+                implicitHeight: root.px(20)
+                width: implicitWidth
+                height: implicitHeight
                 radius: root.px(4)
                 color: "#F1F4F7"
                 Text {
@@ -507,25 +532,6 @@ Item {
             color: root.inkColor
             selectionColor: "#B3CDEEE8"
             selectedTextColor: root.inkColor
-        }
-
-        // 空状态：占位 + 手势提示
-        Column {
-            x: root.px(18)
-            y: root.px(12)
-            spacing: root.px(6)
-            visible: root.editText.length === 0
-            Text {
-                text: root.english ? "Enter text here…" : "在此输入内容…"
-                font.pixelSize: root.px(19)
-                color: "#BBC2CB"
-            }
-            Text {
-                text: root.english ? "Tap to position · Hold and drag to select"
-                                   : "点按定位 · 长按拖拽选区"
-                font.pixelSize: root.px(12)
-                color: "#C3C9D1"
-            }
         }
 
         // 交互：文字上按下即拖选；空白区拖拽滚动、长按粘贴；右侧可拖滚动条
