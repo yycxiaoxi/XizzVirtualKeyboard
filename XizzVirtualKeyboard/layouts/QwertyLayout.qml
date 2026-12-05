@@ -233,7 +233,7 @@ Item {
         }
     }
 
-    // 长按弹出的候选条：浮在按键上方（顶行时落在输入预览条上），带底板和阴影。
+    // 长按弹出的候选条：浮在按键上方（顶行时贴着键盘顶边），带底板和阴影。
     Item {
         id: hintStrip
         visible: root._hintVisible && root._hintSource !== null

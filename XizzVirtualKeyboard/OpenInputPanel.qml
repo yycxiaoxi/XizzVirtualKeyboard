@@ -56,16 +56,6 @@ Item {
         editMode = true
     }
 
-    Timer { id: primeTimer; interval: 60; repeat: false; onTriggered: syncBufferFromFocus() }
-
-    function syncBufferFromFocus(t) {
-        if (keyboardView && keyboardView.engine) {
-            var v = t !== undefined ? t : (Qt.inputMethod && typeof Qt.inputMethod.surroundingText !== "undefined" ? Qt.inputMethod.surroundingText || "" : "")
-            if (keyboardView.engine.buffer !== v)
-                keyboardView.engine.buffer = v
-        }
-    }
-
     // 面板实际高度回传插件：C++ 用它更新平台输入法的 keyboardRectangle，
     // 弹窗的键盘避让（Qt.inputMethod.keyboardRectangle.height）才是真实值。
     // panelHeight 由插件 bridge 提供；旧 .so 无此属性时静默跳过。
@@ -80,8 +70,6 @@ Item {
         target: keyboardView
         function onImplicitHeightChanged() { root.publishPanelHeight() }
     }
-
-    property bool _primed: false
 
     function hide() {
         if (editMode && editorItem)
@@ -98,27 +86,14 @@ Item {
                     var hints = (typeof bridge.inputMethodHints !== "undefined" ? bridge.inputMethodHints : 0)
                     if (!hints && typeof Qt.inputMethod !== "undefined") hints = (Qt.inputMethod.inputMethodHints || 0)
                     keyboardView.applyHints(hints)
-                    // 聚焦即全屏编辑：先把面板按全屏高度准备好，再整块滑入，
-                    // 这样用户不会再看到那个单行预览条
+                    // 聚焦即全屏编辑：先把面板按全屏高度准备好，再整块滑入
                     if (keyboardView.canEdit && !root.editMode)
                         root.enterEditMode()
                     root.active = true
-                    if (!root._primed) {
-                        root._primed = true
-                        // Let the input method settle after first show, then sync
-                        primeTimer.start()
-                    }
-                    syncBufferFromFocus()
                 } else {
                     root.active = false
                     if (root.editMode && editorItem)
                         editorItem.close()
-                    root._primed = false
-                    // feat-329: 面板收起只清预览, 不删真实文本。
-                    // C++ 侧 hideInputPanel 已清 bridge.surroundingText, 此处再清
-                    // engine.buffer 本地镜像(不走 deleteSurrounding), 避免旧圆点下次闪现。
-                    if (keyboardView && keyboardView.engine)
-                        keyboardView.engine.clearPreview()
                 }
             }
         }
@@ -126,7 +101,6 @@ Item {
 
     Connections {
         target: bridge
-        function onSurroundingChanged(text) { syncBufferFromFocus(text) }
         function onIsPasswordChanged() {
             if (bridge && keyboardView && keyboardView.applyHints)
                 keyboardView.applyHints(bridge.inputMethodHints || (bridge.isPassword ? 0x8 : 0))
@@ -167,7 +141,7 @@ Item {
         }
     }
 
-    // 面板按压地板：键帽之外的空隙（键距/预览条空白/内边距）原先会把按压
+    // 面板按压地板：键帽之外的空隙（键距/内边距）原先会把按压
     // 透传到面板下层的控件与页面（点 a 键附近落到键盘外即触发底下菜单跳页）。
     // 声明在 keyboardView 之前 = 垫底：键帽/按钮在上层照常消费，落到空隙的
     // 按压在此终止，不再穿出键盘面板。
@@ -193,24 +167,23 @@ Item {
         bridge: root.bridge
         editMode: root.editMode
         editor: editorItem
-        onEditRequested: root.enterEditMode()
     }
 
-    // 全屏编辑区：盖住键盘顶栏和上方区域
+    // 全屏编辑区：覆盖键盘上方区域，底边止于键盘顶边
     FullScreenEditor {
         id: editorItem
         readonly property real margin: Math.round(8 * root.uiScale)
         x: margin
         y: margin
         width: root.width - margin * 2
-        // 预览条底边在设计稿 y+46（上边距 8 + 条 38），卡片下沿压到它与
-        // 键帽上沿（y+52）之间，既完全盖住预览条，又留出 6px 灰边
-        height: Math.max(0, keyboardView.y + 46 * root.uiScale - margin)
+        // 顶部预览条删除后，卡片直接铺到键盘顶边；键盘自身 8px 内边距
+        // 正好成为卡片与键帽之间的灰边，编辑区可用高度保持不变。
+        height: Math.max(0, keyboardView.y - margin)
         visible: root.editMode
         uiScale: root.uiScale
         english: root.english
         bridge: root.bridge
-        // 用户点"完成"：提交后直接收键盘，不再回到单行预览条
+        // 用户点"完成"：提交后直接收键盘
         onAccepted: {
             if (root.bridge)
                 root.bridge.hideKeyboard()

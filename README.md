@@ -19,6 +19,7 @@ OpenInputPanel { parent: Overlay.overlay }
 
 - **零配置弹出** — 接管 `Qt.inputMethod`，`visible` / `keyboardRectangle` 全局联动
 - **智能切页** — 随 `inputMethodHints` 自动切换 字母 / 数字 / 邮箱 / 密码
+- **纯键面** — 已移除顶部输入预览条与收起按钮，键盘只保留按键区（800x480 设计基准下高度 320→276）；QML 文本控件的内容统一在全屏编辑区查看
 - **全屏编辑** — 聚焦即进入全屏编辑：键盘贴底、上方为卡片式滚动编辑区（标题优先显示宿主 `placeholderText`，缺省时按输入类型回退为“输入数字/邮箱/号码/网址/密码”），
   支持点按定位、长按拖拽选区、拖拽滚动；框选后可复制/剪切/粘贴，头部“粘贴”按钮或空白处长按也能粘贴；
   点“完成”一次性回写并收起键盘。密码框按掩码显示，按住标题栏的眼睛图标临时查看明文；单行输入框回车即完成
@@ -31,6 +32,8 @@ OpenInputPanel { parent: Overlay.overlay }
 - **Qt5 / Qt6 通用** — 同一套代码，CMake 自动适配 `qt_add_qml_module` 与 `qrc`
 
 ## 预览
+
+纯键面布局（顶部输入预览条与收起按钮已移除）：
 
 | Qwerty | 数字（`ImhDigitsOnly` 自动切页） | 邮箱（`ImhEmailCharactersOnly` 自动大写） |
 |---|---|---|
@@ -117,7 +120,7 @@ qputenv("XIZZVIRTUALKEYBOARD_STYLE", QByteArray("compact")); // compact | defaul
 
 ## 界面语言
 
-`OpenInputPanel.language` 控制键盘内置文案（全屏编辑区占位/按钮、符号页标点、默认候选词）：
+`OpenInputPanel.language` 控制键盘内置文案（全屏编辑区按钮、符号页标点、默认候选词）：
 
 | 值 | 行为 |
 |---|---|
@@ -132,7 +135,7 @@ OpenInputPanel {
 }
 ```
 
-宿主输入框自己的 `placeholderText` 不会被翻译——编辑区标题会原样显示宿主给的占位文本，只有键盘内置的空状态提示、按钮等使用中英文案。
+宿主输入框自己的 `placeholderText` 不会被翻译——编辑区标题会原样显示宿主给的占位文本，只有键盘内置按钮等使用中英文案。
 
 ## 构建与安装
 

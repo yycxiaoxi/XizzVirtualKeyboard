@@ -253,7 +253,7 @@ void XizzVirtualKeyboardInputContext::hideInputPanel()
 
 void XizzVirtualKeyboardInputContext::clearFocusState()
 {
-    // feat-329: 焦点离开文本输入时清残留, 避免密码掩码圆点残留在预览条下次闪现。幂等。
+    // feat-329: 焦点离开文本输入时清残留，避免下次输入闪现旧文本/掩码圆点。幂等。
     m_surroundingText.clear();
     m_hints = Qt::ImhNone;
     m_cursorPosition = 0;
@@ -261,7 +261,7 @@ void XizzVirtualKeyboardInputContext::clearFocusState()
     auto *bridge = XizzVirtualKeyboardBridge::instance();
     bridge->setFocusItem(nullptr);
     bridge->setSurroundingText(QString());
-    // setInputMethodHints(0) 连带 isPassword=false, 预览条掩码一并解除
+    // setInputMethodHints(0) 连带 isPassword=false，密码掩码一并解除
     bridge->setInputMethodHints(int(Qt::ImhNone));
 }
 

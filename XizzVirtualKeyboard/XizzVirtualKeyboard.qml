@@ -2,7 +2,6 @@
 // Copyright (c) 2026 MTL
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import QtQuick.Controls 2.15
 import "components"
 import "layouts"
 
@@ -23,16 +22,13 @@ Rectangle {
 
     property alias engine: inputEngine
     property bool showCandidateBar: true
-    // ImhHiddenText (Password) — keyboard stays open, preview is masked (bridge is authoritative)
-    property bool isPassword: bridge ? bridge.isPassword : false
 
     property var bridge: null
     // 英文界面：符号页标点/候选词随界面语言切换（由 OpenInputPanel 注入）
     property bool english: false
-    // 全屏编辑：宿主是可直读写的 QML 文本控件时，预览条出现"放大"入口
+    // 全屏编辑：宿主是可直读写的 QML 文本控件时，聚焦后自动进入全屏编辑
     property var editor: null
     property bool editMode: false
-    signal editRequested()
     readonly property bool canEdit: {
         var b = root.bridge
         if (!b)
@@ -63,13 +59,6 @@ Rectangle {
         else inputEngine.submit()
     }
 
-    function maskedText(t) {
-        if (!t) return ""
-        var s = ""
-        for (var i = 0; i < t.length; ++i) s += "•"
-        return s
-    }
-
     // 固定设计尺寸的画布：整块等比缩放并水平居中，宽屏多出的宽度由根底色填充。
     // 面板宽度仍由宿主给定，缩放只作用于渲染；布局与命中测试仍在设计坐标内。
     Item {
@@ -85,74 +74,6 @@ Rectangle {
             anchors.fill: parent
             anchors.margins: 8
             spacing: 6
-
-            // Top row: white input preview bar (left, fills) + collapse button (right, outside box)
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-                Rectangle {
-                    id: bufferDisplay
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 38
-                    radius: 8
-                    color: "#FFFFFF"
-                    border.color: "#E0E4EA"
-                    border.width: 1
-                    clip: true
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        spacing: 8
-                        Text {
-                            Layout.fillWidth: true
-                            text: root.isPassword
-                                  ? root.maskedText(root.bridge ? root.bridge.surroundingText : "")
-                                  : (root.bridge ? root.bridge.surroundingText : "")
-                            font.pixelSize: 15
-                            color: "#1A1A1A"
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
-                        }
-                        ToolButton {
-                            Layout.preferredWidth: 26
-                            Layout.preferredHeight: 26
-                            padding: 0
-                            focusPolicy: Qt.NoFocus
-                            activeFocusOnTab: false
-                            visible: root.canEdit
-                            onClicked: root.editRequested()
-                            contentItem: Image {
-                                source: Qt.resolvedUrl("icons/expand.svg")
-                                sourceSize.width: 16
-                                sourceSize.height: 16
-                                fillMode: Image.PreserveAspectFit
-                            }
-                            background: Rectangle { color: "transparent" }
-                        }
-                        ToolButton {
-                            focusPolicy: Qt.NoFocus
-                            activeFocusOnTab: false
-                            visible: root.bridge ? root.bridge.surroundingText.length > 0 : false
-                            text: "\u00d7"
-                            font.pixelSize: 18
-                            onClicked: inputEngine.clearBuffer()
-                            background: Rectangle { color: "transparent" }
-                        }
-                    }
-                }
-                // Collapse button beside the white bar (not framed inside)
-                ToolButton {
-                    Layout.preferredWidth: 38
-                    Layout.preferredHeight: 38
-                    focusPolicy: Qt.NoFocus
-                    activeFocusOnTab: false
-                    text: "\u25bc"
-                    font.pixelSize: 14
-                    onClicked: { if (root.bridge && root.bridge.hideKeyboard) root.bridge.hideKeyboard() }
-                    background: Rectangle { radius: 8; color: "#E8EDF2"; border.color: "#E0E4EA"; border.width: 1 }
-                }
-            }
 
             CandidateBar {
                 Layout.fillWidth: true
