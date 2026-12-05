@@ -9,7 +9,9 @@ Rectangle {
     color: "#FFFFFF"
     clip: true
 
-    property var candidates: ["大家都在做", "美味上新"]
+    property bool english: false
+    property var candidates: english ? ["the", "and", "you"]
+                                     : ["大家都在做", "美味上新"]
     signal candidateClicked(string text)
 
     Row {

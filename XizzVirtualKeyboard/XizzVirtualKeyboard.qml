@@ -158,6 +158,7 @@ Rectangle {
                 Layout.fillWidth: true
                 visible: false // removed per request (candidate strip deleted)
                 // visible: root.showCandidateBar
+                english: root.english
                 candidates: inputEngine.candidates
                 onCandidateClicked: inputEngine.commitCandidate(text)
             }
@@ -189,6 +190,7 @@ Rectangle {
                     onSwitchBack: inputEngine.page = 0
                 }
                 NumberLayout {
+                    english: root.english
                     onKeyPressed: root.commitKey(value)
                     onSubmitPressed: root.submitKey()
                     onBackspacePressed: root.backspaceKey()

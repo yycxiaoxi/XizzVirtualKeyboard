@@ -8,6 +8,8 @@ Item {
     id: root
     implicitHeight: pad.implicitHeight
     implicitWidth: pad.implicitWidth
+    // 英文界面："返回"→ABC，间隔号→半角句点
+    property bool english: false
     signal keyPressed(string value)
     signal submitPressed()
     signal backspacePressed()
@@ -46,7 +48,7 @@ Item {
             TextKey { Layout.fillWidth: true; Layout.preferredHeight: 60; keyChar: "4"; onPressed: root.keyPressed(keyChar) }
             TextKey { Layout.fillWidth: true; Layout.preferredHeight: 60; keyChar: "5"; onPressed: root.keyPressed(keyChar) }
             TextKey { Layout.fillWidth: true; Layout.preferredHeight: 60; keyChar: "6"; onPressed: root.keyPressed(keyChar) }
-            FunctionKey { Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 60; keyText: "\u00b7"; onPressed: root.keyPressed(".") }
+            FunctionKey { Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 60; keyText: root.english ? "." : "\u00b7"; onPressed: root.keyPressed(".") }
         }
         // Row 3: - | 7 8 9 | @
         RowLayout {
@@ -64,7 +66,7 @@ Item {
             columnSpacing: 6
             rowSpacing: 6
             FunctionKey { Layout.fillWidth: true; Layout.preferredHeight: 62; keyText: "!*#"; onClicked: root.switchToSymbols() }
-            FunctionKey { Layout.fillWidth: true; Layout.preferredHeight: 62; keyText: "\u8fd4\u56de"; onClicked: root.switchBack() }
+            FunctionKey { Layout.fillWidth: true; Layout.preferredHeight: 62; keyText: root.english ? "ABC" : "\u8fd4\u56de"; onClicked: root.switchBack() }
             TextKey { Layout.fillWidth: true; Layout.preferredHeight: 62; keyChar: "0"; onPressed: root.keyPressed(keyChar) }
             SpaceMicKey { Layout.fillWidth: true; Layout.preferredHeight: 62; onPressed: root.keyPressed(" ") }
             EnterKey { Layout.fillWidth: true; Layout.preferredHeight: 62; onPressed: root.submitPressed() }
