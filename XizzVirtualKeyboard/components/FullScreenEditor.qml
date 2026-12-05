@@ -17,7 +17,14 @@ Item {
     // 多行宿主（TextArea / ImhMultiLine）才允许回车换行，否则回车=完成
     property bool multiLine: true
     property string editText: ""
-    property string title: "编辑文字"
+    // 英文界面：内置文案切英文，宿主 placeholderText 原样显示
+    property bool english: false
+    property string title: ""
+    readonly property string defaultTitle: english ? "Edit text" : "编辑文字"
+    readonly property string headerTitle: title.length > 0 ? title : defaultTitle
+    readonly property string characterCountText: editText.length + (english
+        ? (editText.length === 1 ? " char" : " chars")
+        : " 字")
     property bool masked: false
     // 按住"显示"时临时以明文显示密码，松开即恢复掩码
     property bool reveal: false
@@ -48,7 +55,7 @@ Item {
         masked = (bridge && bridge.isPassword)
                 || (host.echoMode !== undefined && host.echoMode !== 0)
         var ph = host.placeholderText !== undefined ? String(host.placeholderText) : ""
-        title = ph.length > 0 ? ph : "编辑文字"
+        title = ph
         editText = host.text !== undefined ? String(host.text) : ""
         var c = host.cursorPosition !== undefined ? host.cursorPosition : editText.length
         c = Math.max(0, Math.min(c, editText.length))
@@ -360,14 +367,18 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             spacing: root.px(8)
             Text {
-                text: root.title
+                text: root.headerTitle
                 elide: Text.ElideRight
-                Layout.maximumWidth: header.width - root.px(260)
+                // 右侧操作区固定占 150（粘贴/眼睛 56 + 间距 8 + 完成 72 + 右边距 14）；
+                // 标题只占剩余宽度，徽标与字数仍紧跟标题，不被推到右侧。
+                Layout.maximumWidth: Math.max(0, header.width - root.px(18 + 150 + 10)
+                                              - modeBadge.width - countText.width - root.px(16))
                 font.pixelSize: root.px(18)
                 font.weight: Font.DemiBold
                 color: root.inkColor
             }
             Rectangle {
+                id: modeBadge
                 width: modeText.implicitWidth + root.px(12)
                 height: root.px(20)
                 radius: root.px(4)
@@ -375,13 +386,15 @@ Item {
                 Text {
                     id: modeText
                     anchors.centerIn: parent
-                    text: root.multiLine ? "多行" : "单行"
+                    text: root.multiLine ? (root.english ? "Multi-line" : "多行")
+                                         : (root.english ? "Single-line" : "单行")
                     font.pixelSize: root.px(12)
                     color: "#6B7280"
                 }
             }
             Text {
-                text: root.editText.length + " 字"
+                id: countText
+                text: root.characterCountText
                 font.pixelSize: root.px(12)
                 color: root.subColor
             }
@@ -400,7 +413,7 @@ Item {
             opacity: root.canPaste ? 1.0 : 0.45
             Text {
                 anchors.centerIn: parent
-                text: "粘贴"
+                text: root.english ? "Paste" : "粘贴"
                 font.pixelSize: root.px(14)
                 color: "#4A5563"
             }
@@ -448,7 +461,7 @@ Item {
             color: doneArea.pressed ? "#00B38F" : root.accentColor
             Text {
                 anchors.centerIn: parent
-                text: "完成"
+                text: root.english ? "Done" : "完成"
                 font.pixelSize: root.px(15)
                 color: "#FFFFFF"
             }
@@ -503,12 +516,13 @@ Item {
             spacing: root.px(6)
             visible: root.editText.length === 0
             Text {
-                text: "在此输入内容…"
+                text: root.english ? "Enter text here…" : "在此输入内容…"
                 font.pixelSize: root.px(19)
                 color: "#BBC2CB"
             }
             Text {
-                text: "点按定位 · 长按拖拽选区"
+                text: root.english ? "Tap to position · Hold and drag to select"
+                                   : "点按定位 · 长按拖拽选区"
                 font.pixelSize: root.px(12)
                 color: "#C3C9D1"
             }
@@ -641,8 +655,13 @@ Item {
                         height: selBar.height
                         Text {
                             anchors.centerIn: parent
-                            text: index === 0 ? (root._copied ? "已复制" : "复制")
-                                  : (index === 1 ? "剪切" : "粘贴")
+                            text: index === 0
+                                  ? (root._copied
+                                     ? (root.english ? "Copied" : "已复制")
+                                     : (root.english ? "Copy" : "复制"))
+                                  : (index === 1
+                                     ? (root.english ? "Cut" : "剪切")
+                                     : (root.english ? "Paste" : "粘贴"))
                             font.pixelSize: root.px(13)
                             color: "#FFFFFF"
                             opacity: (index === 2 && !root.canPaste) ? 0.4 : 1.0
@@ -672,7 +691,7 @@ Item {
             color: "#2B2F36"
             Text {
                 anchors.centerIn: parent
-                text: "粘贴"
+                text: root.english ? "Paste" : "粘贴"
                 font.pixelSize: root.px(14)
                 color: "#FFFFFF"
             }

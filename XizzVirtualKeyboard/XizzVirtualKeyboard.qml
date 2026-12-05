@@ -27,6 +27,8 @@ Rectangle {
     property bool isPassword: bridge ? bridge.isPassword : false
 
     property var bridge: null
+    // 英文界面：符号页标点/候选词随界面语言切换（由 OpenInputPanel 注入）
+    property bool english: false
     // 全屏编辑：宿主是可直读写的 QML 文本控件时，预览条出现"放大"入口
     property var editor: null
     property bool editMode: false
@@ -41,7 +43,7 @@ Rectangle {
         // 密码框也可以进全屏编辑，编辑区按掩码显示（见 FullScreenEditor.masked）
         return f.text !== undefined
     }
-    InputEngine { id: inputEngine; bridge: root.bridge }
+    InputEngine { id: inputEngine; bridge: root.bridge; english: root.english }
 
     // 编辑模式下按键改投编辑区，不直接提交给宿主
     function commitKey(v) {
@@ -180,6 +182,7 @@ Rectangle {
                     onSwitchToNumbers: inputEngine.page = 2
                 }
                 SymbolsLayout {
+                    english: root.english
                     onKeyPressed: root.commitKey(value)
                     onSubmitPressed: root.submitKey()
                     onBackspacePressed: root.backspaceKey()

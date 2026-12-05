@@ -25,6 +25,8 @@ OpenInputPanel { parent: Overlay.overlay }
 - **跟随屏幕等比缩放** — 以 800x480 为设计基准整块缩放（键帽/字号/间距同比例），宽屏键帽不变形；
   面板实际高度回传平台输入法，宿主按 `keyboardRectangle.height` 做弹窗避让时数值准确
 - **两套主题** — `compact` 还原设计稿、`default` 通用，`XIZZVIRTUALKEYBOARD_STYLE` 一键切换
+- **中英双语界面** — 全屏编辑区文案默认跟随系统语言（`zh*` 中文、其余英文），可 `language: "en"` 强制英文；
+  符号页标点与候选词同步切换，窄屏长标题按剩余宽度省略，不遮挡右侧按钮
 - **单一产物** — 整个键盘（输入法插件 + QML 模块）是一个 `.so`：宿主**零链接、零头文件、零初始化调用**
 - **Qt5 / Qt6 通用** — 同一套代码，CMake 自动适配 `qt_add_qml_module` 与 `qrc`
 
@@ -112,6 +114,25 @@ qputenv("XIZZVIRTUALKEYBOARD_STYLE", QByteArray("compact")); // compact | defaul
 | `keyBg / funcBg` | `#FFF / #C9CDD3` | 同左 |
 
 单例路径：`XizzVirtualKeyboard/styles/compact/Style.qml`、`XizzVirtualKeyboard/styles/default/Style.qml`，`KeyboardStyle.qml` 为兼容保留。
+
+## 界面语言
+
+`OpenInputPanel.language` 控制键盘内置文案（全屏编辑区占位/按钮、符号页标点、默认候选词）：
+
+| 值 | 行为 |
+|---|---|
+| `"auto"`（默认） | 系统 locale 为 `zh*` 时中文，其它英文 |
+| `"zh"` | 强制中文 |
+| `"en"` | 强制英文 |
+
+```qml
+OpenInputPanel {
+    parent: Overlay.overlay
+    language: "en"   // auto | zh | en
+}
+```
+
+宿主输入框自己的 `placeholderText` 不会被翻译——编辑区标题会原样显示宿主给的占位文本，只有键盘内置的空状态提示、按钮等使用中英文案。
 
 ## 构建与安装
 

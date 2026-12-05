@@ -47,6 +47,7 @@ ApplicationWindow {
         id: keyboard
         parent: Overlay.overlay
         anchors.bottom: parent.bottom
+        language: "en"   // 示例宿主为英文界面；"auto" 则跟随系统语言
     }
 
     Component.onCompleted: f1.forceActiveFocus()

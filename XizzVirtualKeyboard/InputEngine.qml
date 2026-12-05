@@ -8,7 +8,11 @@ QtObject {
     property bool upperCase: false
     property bool capsLock: false
     property int page: 0
-    property var candidates: ["\u5927\u5bb6\u90fd\u5728\u505a", "\u7f8e\u5473\u4e0a\u65b0"]
+    // 英文界面用英文候选词；候选栏目前默认隐藏（showCandidateBar），
+    // 但保留数据源，宿主重新启用时不至于冒出中文词。
+    property bool english: false
+    property var candidates: english ? ["the", "and", "you"]
+                                   : ["\u5927\u5bb6\u90fd\u5728\u505a", "\u7f8e\u5473\u4e0a\u65b0"]
     property string buffer: ""
     property int _lastShiftMs: 0
 

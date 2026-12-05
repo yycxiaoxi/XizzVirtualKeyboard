@@ -14,6 +14,14 @@ Item {
     property bool active: false
     property color themeColor: "#00C7A0"
     property bool showCandidateBar: true
+    // 界面语言：auto = 跟随系统（zh* 中文，其余英文），也可强制 "zh" / "en"。
+    // 宿主输入框自身的 placeholderText 不翻译，由宿主负责。
+    property string language: "auto"
+    readonly property bool english: {
+        if (language === "en") return true
+        if (language === "zh") return false
+        return Qt.locale().name.toLowerCase().indexOf("zh") !== 0
+    }
     signal closed()
     // feat-331: 键盘真收起时 bridge.focusClearRequested 的面板级转发。
     // 宿主订阅此信号清旧输入焦点, 不直连 Internal 单例。
@@ -181,6 +189,7 @@ Item {
         y: root.height - implicitHeight
         uiScale: root.uiScale
         showCandidateBar: root.showCandidateBar
+        english: root.english
         bridge: root.bridge
         editMode: root.editMode
         editor: editorItem
@@ -199,6 +208,7 @@ Item {
         height: Math.max(0, keyboardView.y + 46 * root.uiScale - margin)
         visible: root.editMode
         uiScale: root.uiScale
+        english: root.english
         bridge: root.bridge
         // 用户点"完成"：提交后直接收键盘，不再回到单行预览条
         onAccepted: {

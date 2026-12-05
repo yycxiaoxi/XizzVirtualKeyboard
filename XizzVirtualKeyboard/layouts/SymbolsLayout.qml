@@ -7,6 +7,8 @@ import "../components"
 ColumnLayout {
     id: root
     spacing: 6
+    // 英文界面用半角标点；中文界面保留全角逗号与间隔号
+    property bool english: false
     signal keyPressed(string value)
     signal submitPressed()
     signal backspacePressed()
@@ -83,8 +85,8 @@ ColumnLayout {
         FunctionKey {
             Layout.preferredWidth: 46
             Layout.fillHeight: true
-            keyText: "\uff0c"
-            onPressed: root.keyPressed("\uff0c")
+            keyText: root.english ? "," : "\uff0c"
+            onPressed: root.keyPressed(root.english ? "," : "\uff0c")
         }
         SpaceMicKey {
             Layout.fillWidth: true
@@ -95,8 +97,8 @@ ColumnLayout {
         FunctionKey {
             Layout.preferredWidth: 46
             Layout.fillHeight: true
-            keyText: "\u00b7"
-            onPressed: root.keyPressed("\u00b7")
+            keyText: root.english ? "." : "\u00b7"
+            onPressed: root.keyPressed(root.english ? "." : "\u00b7")
         }
                 EnterKey {
             Layout.fillWidth: true
