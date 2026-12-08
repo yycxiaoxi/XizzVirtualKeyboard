@@ -42,7 +42,9 @@ OpenInputPanel { parent: Overlay.overlay }
 
 | Qwerty | 数字（`ImhDigitsOnly` 自动切页） | 邮箱（`ImhEmailCharactersOnly` 自动大写） | 中文拼音 |
 |---|---|---|---|
-| ![Qwerty 键盘](docs/screenshots/qwerty.png) | ![数字键盘](docs/screenshots/number.png) | ![邮箱键盘](docs/screenshots/email.png) | ![中文拼音](docs/screenshots/pinyin.png) |
+| ![Qwerty 键盘](docs/screenshots/qwerty.png) | ![数字键盘](docs/screenshots/number.png) | ![邮箱键盘](docs/screenshots/email.png) | ![中文拼音：←/→ 选词、↑/↓ 翻页](docs/screenshots/pinyin.gif) |
+
+中文拼音动图演示：输入 `chongdianzhuang`，`←/→` 在「充电桩 / 充电装」之间移动高亮，回车提交；完整 GIF 见 [pinyin.gif](docs/screenshots/pinyin.gif)，静态截图见 [pinyin.png](docs/screenshots/pinyin.png)。
 
 compact（默认）配色：`bg #EDEFF2` · `key #FFF` · `func #C9CDD3` · `accent #00C7A0`；default：`accent #3A7BFF`
 
