@@ -7,6 +7,7 @@
 #include <QLocale>
 
 class QEvent;
+class PinyinEngine;
 
 #if __has_include("virtualkeyboard_export.h")
 #include "virtualkeyboard_export.h"
@@ -36,6 +37,9 @@ class XIZZVIRTUALKEYBOARD_EXPORT XizzVirtualKeyboardBridge : public QObject
     // 当前焦点文本控件（QML TextInput/TextEdit 时可直接读写 text/cursor/selection）。
     // 全屏编辑模式据此回写宿主输入框；非 QML 宿主为 QWidget，无 text 属性，面板自动隐藏入口。
     Q_PROPERTY(QObject *focusItem READ focusItem NOTIFY focusItemChanged)
+    // 中文拼音引擎（AOSP PinyinIME 封装）；QML 通过 bridge.pinyin 访问
+    // enabled / composing / preedit / candidates 等属性。
+    Q_PROPERTY(QObject *pinyin READ pinyinObject CONSTANT)
 
 public:
     static XizzVirtualKeyboardBridge *instance();
@@ -83,6 +87,8 @@ public:
     void setInputMethodHints(int hints);
     QObject *focusItem() const { return m_focusItem; }
     void setFocusItem(QObject *item);
+    PinyinEngine *pinyin() const { return m_pinyin; }
+    QObject *pinyinObject() const;
 
 signals:
     void visibleChanged();
@@ -125,4 +131,5 @@ private:
     int m_inputMethodHints = 0;
     bool m_externalKeyCapture = false;
     bool m_keyFilterInstalled = false;
+    PinyinEngine *m_pinyin = nullptr;
 };

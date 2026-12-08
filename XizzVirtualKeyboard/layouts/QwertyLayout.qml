@@ -18,6 +18,12 @@ Item {
     signal backspacePressed()
     signal switchToSymbols()
     signal switchToNumbers()
+    signal togglePinyin()
+
+    // 中文拼音：可用时底部出现中/英键；开启后字母键交给拼音引擎，
+    // 长按数字/符号候选条关闭，避免把数字喂进拼音串。
+    property bool pinyinAvailable: false
+    property bool pinyinEnabled: false
 
     // ---- 统一键位网格 ----
     // 键盘内宽按 10 个字母键等分：u = (W - 9g) / 10。
@@ -31,8 +37,10 @@ Item {
     readonly property real actionW: keyW * 1.5
     // 第 3 行：Shift + 7 键 + Backspace，两侧键等宽
     readonly property real sideW: Math.max(0, (width - 7 * keyW - 8 * gap) / 2)
-    // 底行：!?# | 123 | , | space | . | ↵
-    readonly property real spaceW: Math.max(0, width - 3 * actionW - 2 * keyW - 5 * gap)
+    // 底行：!?# | 123 | 中/EN | , | space | . | ↵
+    readonly property real pinyinKeyW: pinyinAvailable ? keyW : 0
+    readonly property real spaceW: Math.max(0, width - 3 * actionW - 2 * keyW
+                                                - pinyinKeyW - (5 + (pinyinAvailable ? 1 : 0)) * gap)
 
     // ---- shared hint (alt char) strip ----
     property var _hintKeys: []
@@ -56,6 +64,16 @@ Item {
     function beginHint(item) {
         if (!item || !item.hintText) return
         _hintSource = item
+        // 拼音模式下长按字母不应弹数字/符号候选；按普通点按处理。
+        if (pinyinEnabled) {
+            hintTimer.stop()
+            _inHintSession = true
+            _hintVisible = false
+            _hintIndex = 1
+            _hintOriginX = item.mapToItem(root, item.width / 2, 0).x
+            if (typeof item.visualPressed !== "undefined") item.visualPressed = true
+            return
+        }
         _inHintSession = true
         _hintVisible = false
         _hintOriginX = item.mapToItem(root, item.width / 2, 0).x
@@ -206,6 +224,16 @@ Item {
                     height: root.bottomHeight
                     keyText: "123"
                     onClicked: root.switchToNumbers()
+                }
+                FunctionKey {
+                    width: root.pinyinKeyW
+                    height: root.bottomHeight
+                    visible: root.pinyinAvailable
+                    keyText: root.pinyinEnabled ? "中" : "EN"
+                    normalColor: root.pinyinEnabled ? "#00C7A0" : "#C9CDD3"
+                    pressedColor: root.pinyinEnabled ? "#00B38F" : "#B8BDC6"
+                    textColor: root.pinyinEnabled ? "#FFFFFF" : "#1A1A1A"
+                    onClicked: root.togglePinyin()
                 }
                 TextKey {
                     width: root.keyW

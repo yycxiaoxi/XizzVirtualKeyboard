@@ -19,12 +19,15 @@ OpenInputPanel { parent: Overlay.overlay }
 
 - **零配置弹出** — 接管 `Qt.inputMethod`，`visible` / `keyboardRectangle` 全局联动
 - **智能切页** — 随 `inputMethodHints` 自动切换 字母 / 数字 / 邮箱 / 密码
-- **纯键面** — 已移除顶部输入预览条与收起按钮，键盘只保留按键区（800x480 设计基准下高度 320→276）；QML 文本控件的内容统一在全屏编辑区查看
+- **纯键面** — 已移除顶部输入预览条与收起按钮，键盘只保留按键区（800x480 设计基准下高度 320→276）；QML 文本控件的内容统一在全屏编辑区查看。中文拼音的候选条在全屏编辑卡片底部浮出，不占键盘高度；非编辑模式才贴键盘顶部
 - **全屏编辑** — 聚焦即进入全屏编辑：键盘贴底、上方为卡片式滚动编辑区（标题优先显示宿主 `placeholderText`，缺省时按输入类型回退为“输入数字/邮箱/号码/网址/密码”），
   支持点按定位、长按拖拽选区、拖拽滚动；框选后可复制/剪切/粘贴，头部“粘贴”按钮或空白处长按也能粘贴；
   点“取消”丢弃本次编辑并还原为打开前的内容；单行输入框回车一次性回写并收起键盘，多行保留“完成”按钮提交。密码框按掩码显示，按住标题栏的眼睛图标临时查看明文
 - **外接键盘** — 全屏编辑区 active 时接管实体键盘并直接写入编辑区：字符、退格/Delete、方向键、Shift 框选、
-  Ctrl+A/C/X/V、回车提交（多行 Ctrl+Enter）、Esc 取消均可用；按键不会穿透去改写面板下方仍持有焦点的宿主输入框
+  Ctrl+A/C/X/V、回车提交（多行 Ctrl+Enter）、Esc 取消均可用；按键不会穿透去改写面板下方仍持有焦点的宿主输入框；
+  实体键盘同样可以走拼音引擎
+- **中文拼音** — 内置 AOSP PinyinIME（Apache 2.0），候选条放在全屏编辑卡片底部（不改变键盘高度）；
+  支持全拼、候选翻页、空格/回车选首候选、中/英切换、充电业务领域词覆盖；密码/拉丁/数字/邮箱/URL 字段自动关闭拼音
 - **跟随屏幕等比缩放** — 以 800x480 为设计基准整块缩放（键帽/字号/间距同比例），宽屏键帽不变形；
   面板实际高度回传平台输入法，宿主按 `keyboardRectangle.height` 做弹窗避让时数值准确
 - **两套主题** — `compact` 还原设计稿、`default` 通用，`XIZZVIRTUALKEYBOARD_STYLE` 一键切换
@@ -35,11 +38,11 @@ OpenInputPanel { parent: Overlay.overlay }
 
 ## 预览
 
-纯键面布局（顶部输入预览条与收起按钮已移除）：
+纯键面布局（顶部输入预览条与收起按钮已移除）；中文输入时卡片底部浮出候选条：
 
-| Qwerty | 数字（`ImhDigitsOnly` 自动切页） | 邮箱（`ImhEmailCharactersOnly` 自动大写） |
-|---|---|---|
-| ![Qwerty 键盘](docs/screenshots/qwerty.png) | ![数字键盘](docs/screenshots/number.png) | ![邮箱键盘](docs/screenshots/email.png) |
+| Qwerty | 数字（`ImhDigitsOnly` 自动切页） | 邮箱（`ImhEmailCharactersOnly` 自动大写） | 中文拼音 |
+|---|---|---|---|
+| ![Qwerty 键盘](docs/screenshots/qwerty.png) | ![数字键盘](docs/screenshots/number.png) | ![邮箱键盘](docs/screenshots/email.png) | ![中文拼音](docs/screenshots/pinyin.png) |
 
 compact（默认）配色：`bg #EDEFF2` · `key #FFF` · `func #C9CDD3` · `accent #00C7A0`；default：`accent #3A7BFF`
 
@@ -139,6 +142,35 @@ OpenInputPanel {
 
 宿主输入框自己的 `placeholderText` 不会被翻译——编辑区标题会原样显示宿主给的占位文本，只有键盘内置按钮等使用中英文案。
 
+## 中文拼音输入
+
+`OpenInputPanel.chineseInput` 控制拼音策略：
+
+| 值 | 行为 |
+|---|---|
+| `"toggle"`（默认） | 允许拼音的字段先以英文开局，底部 `中/EN` 键切换；避免 IP/ID/URL 等字段误入中文 |
+| `"auto"` | 中文界面（`language` 非 en）且 hints 未标记拉丁时默认拼音；宿主需给纯拉丁字段加 `ImhLatinOnly` / `ImhPreferLatin` |
+| `"on"` | hints 允许的字段强制默认拼音 |
+| `"off"` | 关闭拼音（只保留原键盘） |
+
+```qml
+OpenInputPanel {
+    parent: Overlay.overlay
+    language: "zh"
+    chineseInput: "toggle"   // toggle | auto | on | off
+}
+```
+
+- **自动关闭**：`ImhHiddenText`（密码）、`ImhLatinOnly`、`ImhEmailCharactersOnly`、`ImhUrlCharactersOnly`、
+  `ImhDigitsOnly`、`ImhFormattedNumbersOnly`、`ImhDialableCharactersOnly` 字段不出现 `中/EN` 键，不写候选、不缓存拼音。
+- **操作**：字母键输入拼音；空格/回车选首候选，实体数字键 1–6 选对应候选；候选条 `‹ ›` 翻页、`原/abc` 把拼音串原样上屏；退格删拼音；`中/EN` 切换；
+  Esc 先清拼音再退出；点“取消”丢弃拼音并还原宿主原内容。
+- **实体键盘**：编辑区 active 时实体字母同样进入拼音引擎；OS 输入法直接上屏中文时按普通文本提交并清空拼音组合。
+- **领域词**：`src/ime/pinyin/pinyinengine.cpp` 的 `domainTable()` 内置充电桩/充电枪/充电记录/尖峰平谷/需量等词，
+  可继续追加；系统词库不重建。
+- **非全屏编辑**：候选条贴在键盘顶部，拼音预编辑通过 `QInputMethodEvent` 发给宿主焦点控件；全屏编辑则由卡片内候选条承载。
+- **首次使用**：1.1MB 词典从 qrc 复制到 `QStandardPaths::CacheLocation/xizzvirtualkeyboard/`，不可写时回退 `/tmp`；之后复用。
+
 ## 构建与安装
 
 ```bash
@@ -162,14 +194,15 @@ XizzVirtualKeyboard/             # QML 模块（对外唯一入口 OpenInputPane
   XizzVirtualKeyboard.qml / InputEngine.qml / CandidateBar.qml
   layouts/                # Qwerty / Symbols / Number
   styles/                 # compact / default 单例主题
-  components/             # KeyButton / TextKey / EnterKey / ...
+  components/             # KeyButton / TextKey / PinyinBar / FullScreenEditor / ...
 src/
   bridge/                 # XizzVirtualKeyboardBridge 单例（插件内部）
+  ime/pinyin/             # AOSP PinyinIME（Apache 2.0）+ Qt 包装 + 词典
   platforminputcontext/   # QPlatformInputContext 插件 (key: xizzvirtualkeyboard)
 example/                  # 最简宿主：全项目仅一行 qputenv
 ```
 
-候选栏 `InputEngine.candidates` 可覆盖，默认 `["大家都在做","美味上新"]`。
+中文候选/领域词由 `bridge.pinyin` 提供；`InputEngine.candidates` 仍是旧的演示候选，不参与拼音。
 
 ## 已知边界
 
@@ -192,5 +225,6 @@ example/                  # 最简宿主：全项目仅一行 qputenv
 - 本库 **MIT** — 见 [LICENSE](LICENSE)，`SPDX-License-Identifier: MIT`。允许商用、闭源分发，需保留版权与许可声明。
 - Qt QML 运行时为 **LGPL**。本库为应用层 QML，不修改 Qt 源码，不触发源码分发义务。
 - 插件动态链接 `Qt5GuiPrivate`（`qpa/qplatforminputcontext.h`），仅 `#include` 未复制源码；以 `add_subdirectory` 源码编译或保持动态链接即满足 LGPL 可重链接要求，无需开放宿主业务源码。
+- 中文引擎为 **AOSP PinyinIME**（Apache 2.0），位于 `src/ime/pinyin/`，保留 `NOTICE`；未使用 GPL 的 Qt VirtualKeyboard 包装层或 libpinyin。详见 [docs/third-party.md](docs/third-party.md)。
 
 </details>

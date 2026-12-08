@@ -14,6 +14,8 @@ Item {
     property bool active: false
     property color themeColor: "#00C7A0"
     property bool showCandidateBar: true
+    // 中文拼音策略：toggle（默认英文起手，中/英键切换）| auto | on | off
+    property string chineseInput: "toggle"
     // 界面语言：auto = 跟随系统（zh* 中文，其余英文），也可强制 "zh" / "en"。
     // 宿主输入框自身的 placeholderText 不翻译，由宿主负责。
     property string language: "auto"
@@ -52,8 +54,40 @@ Item {
     function enterEditMode() {
         if (!bridge || !bridge.focusItem || !keyboardView.canEdit)
             return
+        keyboardView.applyHints(hintsForFocusItem())
         editorItem.open(bridge.focusItem)
         editMode = true
+        if (keyboardView.prepareForField)
+            keyboardView.prepareForField()
+    }
+
+    // 当前焦点控件的 hints；密码用 echoMode 兜底（bridge.isPassword 可能滞后）
+    function hintsForFocusItem() {
+        var f = bridge ? bridge.focusItem : null
+        var h = 0
+        if (f && f.inputMethodHints !== undefined)
+            h = f.inputMethodHints
+        else if (bridge && bridge.inputMethodHints !== undefined)
+            h = bridge.inputMethodHints
+        if (f && f.echoMode !== undefined && f.echoMode !== 0)
+            h |= Qt.ImhHiddenText
+        return h
+    }
+
+    // 新字段的“密码/拉丁/数字”hints 会关闭拼音并清空组合；这类 hints 到达
+    // 之前先把当前编辑区（含未上屏拼音）落盘，避免先清后提交丢字。
+    function hintsBlockPinyin(hints) {
+        var blocked = (keyboardView && keyboardView.pinyinBlockedHints !== undefined)
+                ? keyboardView.pinyinBlockedHints
+                : (Qt.ImhHiddenText | Qt.ImhLatinOnly | Qt.ImhEmailCharactersOnly
+                   | Qt.ImhUrlCharactersOnly | Qt.ImhDigitsOnly
+                   | Qt.ImhFormattedNumbersOnly | Qt.ImhDialableCharactersOnly)
+        return ((hints || 0) & blocked) !== 0
+    }
+
+    function commitCurrentEditor() {
+        if (root.editMode && editorItem && editorItem.active)
+            editorItem.commitNow()
     }
 
     // 面板实际高度回传插件：C++ 用它更新平台输入法的 keyboardRectangle，
@@ -95,13 +129,19 @@ Item {
                     if (!hints && typeof Qt.inputMethod !== "undefined") hints = (Qt.inputMethod.inputMethodHints || 0)
                     keyboardView.applyHints(hints)
                     // 聚焦即全屏编辑：先把面板按全屏高度准备好，再整块滑入
-                    if (keyboardView.canEdit && !root.editMode)
+                    if (keyboardView.canEdit && !root.editMode) {
                         root.enterEditMode()
+                    } else if (!root.editMode && keyboardView.prepareForField) {
+                        keyboardView.prepareForField()
+                    }
                     root.active = true
                 } else {
                     root.active = false
-                    if (root.editMode && editorItem)
-                        editorItem.close()
+                    if (root.editMode && editorItem) {
+                        editorItem.close()   // 提交编辑区并上屏未选拼音
+                    } else if (keyboardView.pinyinEngine) {
+                        keyboardView.pinyinEngine.reset()
+                    }
                 }
             }
         }
@@ -110,26 +150,37 @@ Item {
     Connections {
         target: bridge
         function onIsPasswordChanged() {
+            if (bridge && bridge.isPassword)
+                root.commitCurrentEditor()
             if (bridge && keyboardView && keyboardView.applyHints)
-                keyboardView.applyHints(bridge.inputMethodHints || (bridge.isPassword ? 0x8 : 0))
+                keyboardView.applyHints(bridge.inputMethodHints || (bridge.isPassword ? Qt.ImhHiddenText : 0))
         }
         function onInputMethodHintsChanged() {
+            var hints = bridge ? (bridge.inputMethodHints || 0) : 0
+            if (root.hintsBlockPinyin(hints))
+                root.commitCurrentEditor()
             if (bridge && keyboardView && keyboardView.applyHints)
-                keyboardView.applyHints(bridge.inputMethodHints || 0)
+                keyboardView.applyHints(hints)
         }
         // feat-331: 转发键盘真收起意图, 宿主订阅后清旧输入焦点
         function onFocusClearRequested() { root.focusClearRequested() }
         function onFocusItemChanged() {
             if (!root.active || !bridge.focusItem)
                 return
-            // 换字段：先落盘旧字段，再原地续上新字段，面板不闪回
+            // 换字段：先落盘旧字段（含未上屏的拼音），再按新字段 hints 重新准备。
             if (root.editMode && editorItem && editorItem.hostItem !== bridge.focusItem)
                 editorItem.commitNow()
+            if (keyboardView.applyHints)
+                keyboardView.applyHints(root.hintsForFocusItem())
             if (keyboardView.canEdit) {
                 root.enterEditMode()
             } else if (root.editMode) {
                 editorItem.reset()
                 root.editMode = false
+                if (keyboardView.prepareForField)
+                    keyboardView.prepareForField()
+            } else if (keyboardView.prepareForField) {
+                keyboardView.prepareForField()
             }
         }
     }
@@ -175,6 +226,7 @@ Item {
         bridge: root.bridge
         editMode: root.editMode
         editor: editorItem
+        chineseInput: root.chineseInput
     }
 
     // 全屏编辑区：覆盖键盘上方区域，底边止于键盘顶边
@@ -199,9 +251,14 @@ Item {
     }
 
     Component.onCompleted: {
-        if (bridge) {
-            if (bridge.visible && keyboardView.canEdit && !root.editMode)
+        if (bridge && bridge.visible) {
+            if (keyboardView.applyHints)
+                keyboardView.applyHints(root.hintsForFocusItem())
+            if (keyboardView.canEdit && !root.editMode) {
                 root.enterEditMode()
+            } else if (keyboardView.prepareForField) {
+                keyboardView.prepareForField()
+            }
             root.active = bridge.visible
         }
         publishPanelHeight()

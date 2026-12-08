@@ -43,6 +43,7 @@ set(XIZZVIRTUALKEYBOARD_QML_FILES
     XizzVirtualKeyboard/components/BackspaceKey.qml
     XizzVirtualKeyboard/components/ShiftKey.qml
     XizzVirtualKeyboard/components/FullScreenEditor.qml
+    XizzVirtualKeyboard/components/PinyinBar.qml
     XizzVirtualKeyboard/components/SpaceMicKey.qml
     XizzVirtualKeyboard/layouts/QwertyLayout.qml
     XizzVirtualKeyboard/layouts/SymbolsLayout.qml
@@ -68,6 +69,27 @@ set(XIZZVIRTUALKEYBOARD_SOURCES
     src/platforminputcontext/virtualkeyboardplugin.cpp
     src/platforminputcontext/virtualkeyboardplugin.h
 )
+
+# Vendored AOSP PinyinIME (Apache 2.0): runtime engine + system dictionary.
+# See src/ime/pinyin/NOTICE and docs/pinyin-ime-feasibility.md.
+set(XIZZ_PINYIN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/ime/pinyin")
+file(GLOB XIZZ_PINYIN_ENGINE_SOURCES CONFIGURE_DEPENDS
+    "${XIZZ_PINYIN_DIR}/share/*.cpp"
+)
+set(XIZZ_PINYIN_SOURCES
+    src/ime/pinyin/pinyinengine.cpp
+    src/ime/pinyin/pinyinengine.h
+    src/ime/pinyin/pinyin.qrc
+    ${XIZZ_PINYIN_ENGINE_SOURCES}
+)
+list(APPEND XIZZVIRTUALKEYBOARD_SOURCES ${XIZZ_PINYIN_SOURCES})
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    # The 2014 AOSP engine has printf-format and unused-result warnings on
+    # modern toolchains; keep the rest of the project warning-clean.
+    set_source_files_properties(${XIZZ_PINYIN_ENGINE_SOURCES}
+        PROPERTIES COMPILE_OPTIONS "-Wno-format;-Wno-unused-result")
+endif()
 
 if(QT_VERSION_MAJOR GREATER_EQUAL 6)
     set(BUILD_SHARED_LIBS ON)
@@ -107,6 +129,8 @@ endif()
 
 target_include_directories(${XIZZVIRTUALKEYBOARD_PLUGIN} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ime/pinyin
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ime/pinyin/include
 )
 
 # Compile-time source root for the build-tree QML import fallback injected
@@ -154,6 +178,8 @@ if(XIZZVIRTUALKEYBOARD_INSTALL)
     install(FILES XizzVirtualKeyboard/qmldir DESTINATION qml/XizzVirtualKeyboard)
     install(DIRECTORY XizzVirtualKeyboard/icons DESTINATION qml/XizzVirtualKeyboard)
     install(FILES LICENSE DESTINATION qml/XizzVirtualKeyboard)
+    install(FILES src/ime/pinyin/NOTICE DESTINATION qml/XizzVirtualKeyboard)
+    install(FILES docs/third-party.md DESTINATION share/doc/XizzVirtualKeyboard)
 endif()
 
 if(XIZZVIRTUALKEYBOARD_BUILD_EXAMPLE)

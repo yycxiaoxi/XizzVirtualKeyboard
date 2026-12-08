@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 MTL
 #include "virtualkeyboardbridge.h"
+#include "ime/pinyin/pinyinengine.h"
 #include <QByteArray>
 #include <QClipboard>
 #include <QCoreApplication>
@@ -78,10 +79,16 @@ XizzVirtualKeyboardBridge *XizzVirtualKeyboardBridge::instance()
 
 XizzVirtualKeyboardBridge::XizzVirtualKeyboardBridge(QObject *parent)
     : QObject(parent)
+    , m_pinyin(new PinyinEngine(this))
 {
     const QByteArray env = qgetenv("XIZZVIRTUALKEYBOARD_STYLE");
     if (!env.isEmpty())
         m_styleName = QString::fromUtf8(env);
+}
+
+QObject *XizzVirtualKeyboardBridge::pinyinObject() const
+{
+    return m_pinyin;
 }
 
 void XizzVirtualKeyboardBridge::setVisible(bool v)

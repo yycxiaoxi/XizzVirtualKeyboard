@@ -15,6 +15,11 @@ Item {
     property var hostItem: null
     property var bridge: null
     property real uiScale: 1.0
+    readonly property var pinyinEngine: bridge ? bridge.pinyin : null
+    readonly property bool pinyinEnabled: pinyinEngine ? pinyinEngine.enabled : false
+    readonly property bool pinyinComposing: pinyinEngine ? pinyinEngine.composing : false
+    readonly property string pinyinPreedit: pinyinEngine ? pinyinEngine.preedit : ""
+    readonly property var pinyinCandidates: pinyinEngine ? pinyinEngine.candidates : []
     property bool active: false
     // 多行宿主（TextArea / ImhMultiLine）才允许回车换行，否则回车=完成
     property bool multiLine: true
@@ -113,10 +118,19 @@ Item {
         layoutTimer.restart()
     }
 
+    // 把正在组合的拼音上屏（首选/原串）；关闭/完成/切字段前调用
+    function commitPinyinIfComposing() {
+        if (root.pinyinEngine && root.pinyinEngine.enabled && root.pinyinEngine.composing) {
+            if (!root.pinyinEngine.select(0))
+                root.pinyinEngine.commitRaw()
+        }
+    }
+
     // 用户点"完成"（或单行回车）：提交并通知面板收起键盘
     function finish() {
         if (!active) return
         reveal = false
+        commitPinyinIfComposing()
         commit()
         active = false
         accepted()
@@ -127,6 +141,8 @@ Item {
     function cancel() {
         if (!active) return
         reveal = false
+        if (root.pinyinEngine)
+            root.pinyinEngine.reset()
         revertHost()
         // 编辑区自身也回到打开时内容，收起动画期间不闪现被丢弃的输入
         editText = _originalText
@@ -173,6 +189,7 @@ Item {
     function close() {
         if (!active) return
         reveal = false
+        commitPinyinIfComposing()
         commit()
         active = false
         finished()
@@ -180,11 +197,15 @@ Item {
 
     // 焦点换到另一个字段：先把当前字段落盘，再原地打开新字段
     function commitNow() {
-        if (active) commit()
+        if (!active) return
+        commitPinyinIfComposing()
+        commit()
     }
 
     // 换到不可编辑字段：直接隐藏编辑区，不提交、不触发 finished
     function reset() {
+        if (root.pinyinEngine)
+            root.pinyinEngine.reset()
         active = false
     }
 
@@ -462,6 +483,44 @@ Item {
         var ctrl = (modifiers & Qt.ControlModifier) !== 0
         var shift = (modifiers & Qt.ShiftModifier) !== 0
         var alt = (modifiers & Qt.AltModifier) !== 0
+        var py = root.pinyinEngine
+        var pyOn = root.pinyinEnabled && !root.masked && py
+        var composing = pyOn && py.composing
+
+        // 实体键盘也走同一套拼音状态机：字母进引擎，空格/回车选首个候选，
+        // 退格删拼音，Esc 先清拼音再退出。
+        if (pyOn) {
+            if (key === Qt.Key_Escape && composing) { py.reset(); return }
+            if (key === Qt.Key_Backspace && composing) { py.backspace(); return }
+            if ((key === Qt.Key_Return || key === Qt.Key_Enter) && composing) {
+                if (!py.select(0)) py.commitRaw()
+                return
+            }
+            if (key === Qt.Key_Space && composing) {
+                if (!py.select(0)) py.commitRaw()
+                return
+            }
+            if (!ctrl && !alt && text && text.length === 1 && /^[A-Za-z]$/.test(text)) {
+                if (py.input(text.toLowerCase()))
+                    return
+            }
+            if (composing && !ctrl && !alt && text && /^[1-6]$/.test(text)) {
+                if (py.select(parseInt(text) - 1)) return
+                py.commitRaw()
+                // 落空则按普通数字插入
+            }
+            if (composing && (key === Qt.Key_Left || key === Qt.Key_Right
+                              || key === Qt.Key_Up || key === Qt.Key_Down
+                              || key === Qt.Key_Home || key === Qt.Key_End
+                              || key === Qt.Key_Delete)) {
+                py.reset()
+            }
+            if (composing && !ctrl && !alt && text && text.length === 1 && !/[A-Za-z0-9\s]/.test(text)) {
+                // 标点：先上屏首选，再继续走普通插入
+                if (!py.select(0)) py.commitRaw()
+            }
+        }
+
         // AltGr 在部分平台表现为 Ctrl+Alt，此时让文本走可打印字符分支
         if (ctrl && !alt) {
             switch (key) {
@@ -1019,6 +1078,27 @@ Item {
         onTriggered: root._blinkOn = !root._blinkOn
     }
 
+    // 全屏编辑卡片底部的拼音候选条：覆盖卡片底边但不改变键盘高度，
+    // 宿主 XuiKeyboardAwareView 不会因每敲一个字母抖动。
+    PinyinBar {
+        id: pinyinBar
+        objectName: "pinyinBar"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        z: 100
+        visible: root.pinyinEnabled && root.pinyinComposing
+        uiScale: root.uiScale
+        english: root.english
+        preedit: root.pinyinPreedit
+        candidates: root.pinyinCandidates
+        pinyinEnabled: root.pinyinEnabled
+        onCandidateClicked: if (root.pinyinEngine) root.pinyinEngine.select(index)
+        onToggleMode: if (root.pinyinEngine)
+                          root.pinyinEngine.enabled = !root.pinyinEngine.enabled
+        onCommitRawRequested: if (root.pinyinEngine) root.pinyinEngine.commitRaw()
+    }
+
     opacity: active ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: 140 } }
 
@@ -1049,8 +1129,12 @@ Item {
                 root.handleExternalKey(key, modifiers, text, autoRepeat)
         }
         function onExternalTextCommitted(text) {
-            if (root.active && text.length > 0)
-                root.insert(text)
+            if (!root.active || text.length === 0)
+                return
+            // OS 输入法直接上屏中文时，清掉虚拟键盘自己的拼音组合，避免叠加
+            if (root.pinyinEngine && root.pinyinEngine.composing)
+                root.pinyinEngine.reset()
+            root.insert(text)
         }
     }
 }

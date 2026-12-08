@@ -1,0 +1,7 @@
+<RCC>
+    <!-- Embedded PinyinIME system dictionary. Extracted to a writable cache file
+         on first use because the engine opens it with fopen(). -->
+    <qresource prefix="/qt/qml/XizzVirtualKeyboard/ime">
+        <file alias="dict_pinyin.dat">dict_pinyin.dat</file>
+    </qresource>
+</RCC>

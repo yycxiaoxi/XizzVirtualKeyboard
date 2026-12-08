@@ -36,11 +36,15 @@ private slots:
     void onClearAllRequested();
     // QML 面板高度变化时重算 keyboardRect（窗口缩放/等比系数变化）。
     void syncKeyboardRectFromPanel();
+    // 非全屏编辑模式：把拼音引擎的预编辑串发给宿主 TextInput。
+    void onPinyinPreeditChanged();
+    void onPinyinHostPreeditChanged();
 
 private:
     void sendCommit(const QString &text, int replaceFrom = 0, int replaceLength = 0);
     void queryFocusObject();
     void clearFocusState();
+    void clearPinyinPreedit();
 
     QPointer<QObject> m_focusObject;
     bool m_visible = false;
@@ -52,4 +56,5 @@ private:
     QString m_surroundingText;
     int m_cursorPosition = 0;
     int m_anchorPosition = 0;
+    bool m_pinyinPreeditActive = false;
 };

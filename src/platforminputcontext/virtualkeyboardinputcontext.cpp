@@ -2,6 +2,7 @@
 // Copyright (c) 2026 MTL
 #include "virtualkeyboardinputcontext.h"
 #include "bridge/virtualkeyboardbridge.h"
+#include "ime/pinyin/pinyinengine.h"
 #include <QGuiApplication>
 #include <QDebug>
 #include <QMetaMethod>
@@ -30,6 +31,13 @@ XizzVirtualKeyboardInputContext::XizzVirtualKeyboardInputContext(QObject *parent
     // 全屏编辑：QML 直写宿主文本后请求重新查询 surrounding/cursor。
     connect(bridge, &XizzVirtualKeyboardBridge::refreshFocusRequested,
             this, &XizzVirtualKeyboardInputContext::queryFocusObject);
+    // 非 edit-mode 中文拼音：候选条由 QML 画，预编辑串由输入上下文发给宿主焦点对象。
+    if (auto *pinyin = bridge->pinyin()) {
+        connect(pinyin, &PinyinEngine::preeditChanged,
+                this, &XizzVirtualKeyboardInputContext::onPinyinPreeditChanged);
+        connect(pinyin, &PinyinEngine::hostPreeditChanged,
+                this, &XizzVirtualKeyboardInputContext::onPinyinHostPreeditChanged);
+    }
     // feat-333: 插件版本构建戳。真机日志凭此一句可辨 .so 新旧(feat-332 第三道门、
     // feat-331 focusClearRequested 是否在运行包内), 不再靠告警反推。
     qInfo() << "[xizz] inputcontext build feat-485";
@@ -90,6 +98,8 @@ static bool isTextInput(QObject *object)
 
 void XizzVirtualKeyboardInputContext::setFocusObject(QObject *object)
 {
+    if (object != m_focusObject)
+        clearPinyinPreedit();
     if (object && isKeyboardChrome(object))
         return;
     if (object && !isTextInput(object)) {
@@ -166,7 +176,7 @@ void XizzVirtualKeyboardInputContext::queryFocusObject()
         m_anchorPosition = anchor.toInt();
 }
 
-void XizzVirtualKeyboardInputContext::reset() {}
+void XizzVirtualKeyboardInputContext::reset() { clearPinyinPreedit(); }
 
 void XizzVirtualKeyboardInputContext::commit() {}
 
@@ -239,6 +249,7 @@ void XizzVirtualKeyboardInputContext::hideInputPanel()
 {
     if (!m_visible)
         return;
+    clearPinyinPreedit();
     m_visible = false;
     m_keyboardRect = QRectF();
     XizzVirtualKeyboardBridge::instance()->setVisible(false);
@@ -288,6 +299,7 @@ void XizzVirtualKeyboardInputContext::onCommitRequested(const QString &text)
 {
     if (!m_focusObject)
         return;
+    clearPinyinPreedit();
     const QVariant selected = QInputMethod::queryFocusObject(Qt::ImCurrentSelection, QVariant());
     const QString sel = selected.isValid() ? selected.toString() : QString();
     if (!sel.isEmpty()) {
@@ -331,6 +343,49 @@ void XizzVirtualKeyboardInputContext::onClearAllRequested()
     const int cur = cursor.isValid() ? cursor.toInt() : 0;
     // 替换区间 [cursor+replaceFrom, +replaceLength) = [0, len), 光标任意位置全覆盖
     sendCommit(QString(), -cur, len);
+}
+
+void XizzVirtualKeyboardInputContext::clearPinyinPreedit()
+{
+    if (!m_pinyinPreeditActive)
+        return;
+    m_pinyinPreeditActive = false;
+    if (!m_focusObject)
+        return;
+    const QString empty;
+    const QList<QInputMethodEvent::Attribute> noAttributes;
+    QInputMethodEvent event(empty, noAttributes);
+    QGuiApplication::sendEvent(m_focusObject, &event);
+}
+
+void XizzVirtualKeyboardInputContext::onPinyinPreeditChanged()
+{
+    auto *bridge = XizzVirtualKeyboardBridge::instance();
+    auto *pinyin = bridge->pinyin();
+    if (!pinyin)
+        return;
+    const QString preedit = pinyin->preedit();
+    if (!m_visible || !m_focusObject || !pinyin->hostPreedit()
+        || bridge->focusItem() != m_focusObject) {
+        clearPinyinPreedit();
+        return;
+    }
+
+    QList<QInputMethodEvent::Attribute> attributes;
+    if (!preedit.isEmpty()) {
+        attributes.append(QInputMethodEvent::Attribute(
+            QInputMethodEvent::Cursor, preedit.length(), 1, QVariant()));
+    }
+    QInputMethodEvent event(preedit, attributes);
+    QGuiApplication::sendEvent(m_focusObject, &event);
+    m_pinyinPreeditActive = !preedit.isEmpty();
+}
+
+void XizzVirtualKeyboardInputContext::onPinyinHostPreeditChanged()
+{
+    auto *pinyin = XizzVirtualKeyboardBridge::instance()->pinyin();
+    if (pinyin && !pinyin->hostPreedit())
+        clearPinyinPreedit();
 }
 
 void XizzVirtualKeyboardInputContext::onHideRequested()

@@ -19,6 +19,7 @@
         <file>components/BackspaceKey.qml</file>
         <file>components/ShiftKey.qml</file>
         <file>components/FullScreenEditor.qml</file>
+        <file>components/PinyinBar.qml</file>
         <file>components/SpaceMicKey.qml</file>
         <file>icons/space.svg</file>
         <file>icons/enter.png</file>
