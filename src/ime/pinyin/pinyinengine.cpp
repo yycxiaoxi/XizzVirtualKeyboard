@@ -319,6 +319,10 @@ void PinyinEngine::refreshCandidates()
         }
     }
 
+    if (m_selectedIndex != 0) {
+        m_selectedIndex = 0;
+        emit selectionChanged();
+    }
     emit candidatesChanged();
 }
 
@@ -327,6 +331,10 @@ void PinyinEngine::clearCandidates()
     if (m_candidates.isEmpty())
         return;
     m_candidates.clear();
+    if (m_selectedIndex != 0) {
+        m_selectedIndex = 0;
+        emit selectionChanged();
+    }
     emit candidatesChanged();
 }
 
@@ -338,6 +346,39 @@ bool PinyinEngine::select(int index)
     const QString text = m_candidates.at(index);
     emit textCommitted(text);
     reset();
+    return true;
+}
+
+bool PinyinEngine::selectCurrent()
+{
+    if (m_selectedIndex < 0 || m_selectedIndex >= m_candidates.size())
+        return false;
+    return select(m_selectedIndex);
+}
+
+bool PinyinEngine::moveSelection(int delta)
+{
+    if (m_candidates.isEmpty())
+        return false;
+    const int next = qBound(0, m_selectedIndex + delta, m_candidates.size() - 1);
+    if (next != m_selectedIndex) {
+        m_selectedIndex = next;
+        emit selectionChanged();
+    }
+    return true;
+}
+
+bool PinyinEngine::movePage(int delta)
+{
+    if (m_candidates.isEmpty())
+        return false;
+    const int pageCount = (m_candidates.size() + CandidatePageSize - 1) / CandidatePageSize;
+    const int page = m_selectedIndex / CandidatePageSize;
+    const int next = qBound(0, page + delta, pageCount - 1);
+    if (next != page) {
+        m_selectedIndex = next * CandidatePageSize;
+        emit selectionChanged();
+    }
     return true;
 }
 
@@ -358,6 +399,10 @@ void PinyinEngine::reset()
     const bool hadCandidates = !m_candidates.isEmpty();
     m_buffer.clear();
     m_candidates.clear();
+    if (m_selectedIndex != 0) {
+        m_selectedIndex = 0;
+        emit selectionChanged();
+    }
     if (m_openOk)
         ime_pinyin::im_reset_search();
     if (hadCandidates)

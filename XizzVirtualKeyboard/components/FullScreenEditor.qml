@@ -121,7 +121,7 @@ Item {
     // 把正在组合的拼音上屏（首选/原串）；关闭/完成/切字段前调用
     function commitPinyinIfComposing() {
         if (root.pinyinEngine && root.pinyinEngine.enabled && root.pinyinEngine.composing) {
-            if (!root.pinyinEngine.select(0))
+            if (!root.pinyinEngine.selectCurrent())
                 root.pinyinEngine.commitRaw()
         }
     }
@@ -487,17 +487,30 @@ Item {
         var pyOn = root.pinyinEnabled && !root.masked && py
         var composing = pyOn && py.composing
 
-        // 实体键盘也走同一套拼音状态机：字母进引擎，空格/回车选首个候选，
-        // 退格删拼音，Esc 先清拼音再退出。
+        // 实体键盘也走同一套拼音状态机：
+        // 左右移动候选高亮（跨页自动翻页），上下翻页，空格/回车上屏高亮候选，
+        // 数字 1-6 选当前页第 N 个，退格删拼音，Esc 先清拼音再退出。
         if (pyOn) {
             if (key === Qt.Key_Escape && composing) { py.reset(); return }
             if (key === Qt.Key_Backspace && composing) { py.backspace(); return }
-            if ((key === Qt.Key_Return || key === Qt.Key_Enter) && composing) {
-                if (!py.select(0)) py.commitRaw()
-                return
+            if (composing && !ctrl && !alt) {
+                if (key === Qt.Key_Left) {
+                    if (py.moveSelection(-1)) return
+                    py.reset()
+                } else if (key === Qt.Key_Right) {
+                    if (py.moveSelection(1)) return
+                    py.reset()
+                } else if (key === Qt.Key_Up || key === Qt.Key_PageUp) {
+                    if (py.movePage(-1)) return
+                    py.reset()
+                } else if (key === Qt.Key_Down || key === Qt.Key_PageDown) {
+                    if (py.movePage(1)) return
+                    py.reset()
+                }
             }
-            if (key === Qt.Key_Space && composing) {
-                if (!py.select(0)) py.commitRaw()
+            if ((key === Qt.Key_Return || key === Qt.Key_Enter || key === Qt.Key_Space)
+                    && composing) {
+                if (!py.selectCurrent()) py.commitRaw()
                 return
             }
             if (!ctrl && !alt && text && text.length === 1 && /^[A-Za-z]$/.test(text)) {
@@ -505,19 +518,19 @@ Item {
                     return
             }
             if (composing && !ctrl && !alt && text && /^[1-6]$/.test(text)) {
-                if (py.select(parseInt(text) - 1)) return
+                var pageSize = py.pageSize || 6
+                var pageBase = py.selectedIndex - (py.selectedIndex % pageSize)
+                if (py.select(pageBase + parseInt(text) - 1)) return
                 py.commitRaw()
                 // 落空则按普通数字插入
             }
-            if (composing && (key === Qt.Key_Left || key === Qt.Key_Right
-                              || key === Qt.Key_Up || key === Qt.Key_Down
-                              || key === Qt.Key_Home || key === Qt.Key_End
+            if (composing && (key === Qt.Key_Home || key === Qt.Key_End
                               || key === Qt.Key_Delete)) {
                 py.reset()
             }
             if (composing && !ctrl && !alt && text && text.length === 1 && !/[A-Za-z0-9\s]/.test(text)) {
-                // 标点：先上屏首选，再继续走普通插入
-                if (!py.select(0)) py.commitRaw()
+                // 标点：先上屏当前高亮候选，再继续走普通插入
+                if (!py.selectCurrent()) py.commitRaw()
             }
         }
 
@@ -1093,7 +1106,10 @@ Item {
         preedit: root.pinyinPreedit
         candidates: root.pinyinCandidates
         pinyinEnabled: root.pinyinEnabled
+        selectedIndex: root.pinyinEngine ? root.pinyinEngine.selectedIndex : 0
+        pageSize: root.pinyinEngine ? root.pinyinEngine.pageSize : 6
         onCandidateClicked: if (root.pinyinEngine) root.pinyinEngine.select(index)
+        onPageRequested: if (root.pinyinEngine) root.pinyinEngine.movePage(delta)
         onToggleMode: if (root.pinyinEngine)
                           root.pinyinEngine.enabled = !root.pinyinEngine.enabled
         onCommitRawRequested: if (root.pinyinEngine) root.pinyinEngine.commitRaw()

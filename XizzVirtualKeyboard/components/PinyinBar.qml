@@ -14,13 +14,16 @@ Rectangle {
     property real uiScale: 1.0
     property string preedit: ""
     property var candidates: []
+    property int selectedIndex: 0
     property int pageSize: 6
-    property int currentPage: 0
+    // 由引擎 selectedIndex 派生：实体键左右跨页时候选条自动跟页
+    readonly property int currentPage: Math.floor(selectedIndex / pageSize)
     property bool pinyinEnabled: true
     property bool showModeToggle: true
     property bool english: false
 
     signal candidateClicked(int index)
+    signal pageRequested(int delta)
     signal toggleMode()
     // 把当前拼音串原样上屏（英文词/无效拼音的出口）
     signal commitRawRequested()
@@ -38,10 +41,6 @@ Rectangle {
     }
 
     function px(v) { return Math.round(v * uiScale) }
-
-    onCandidatesChanged: currentPage = 0
-    onPreeditChanged: currentPage = 0
-    onPageCountChanged: if (currentPage >= pageCount) currentPage = Math.max(0, pageCount - 1)
 
     // 顶部细分割线
     Rectangle {
@@ -76,24 +75,26 @@ Rectangle {
             model: root.pageItems
             delegate: Rectangle {
                 objectName: "pinyinCandidate" + index
+                readonly property int absoluteIndex: root.currentPage * root.pageSize + index
+                readonly property bool selected: absoluteIndex === root.selectedIndex
                 height: root.px(28)
                 width: Math.max(root.px(36), candidateText.implicitWidth + root.px(16))
                 radius: root.px(7)
-                color: index === 0 ? "#E8F7F1" : "#FFFFFF"
+                color: selected ? "#E8F7F1" : "#FFFFFF"
                 border.width: 1
-                border.color: index === 0 ? "#00C7A0" : "#E3E7EC"
+                border.color: selected ? "#00C7A0" : "#E3E7EC"
 
                 Text {
                     id: candidateText
                     anchors.centerIn: parent
                     text: modelData
                     font.pixelSize: root.px(15)
-                    color: index === 0 ? "#008F73" : "#1A1A1A"
+                    color: selected ? "#008F73" : "#1A1A1A"
                 }
 
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: root.candidateClicked(root.currentPage * root.pageSize + index)
+                    onClicked: root.candidateClicked(absoluteIndex)
                 }
             }
         }
@@ -151,7 +152,7 @@ Rectangle {
                 id: prevArea
                 anchors.fill: parent
                 enabled: root.currentPage > 0
-                onClicked: root.currentPage = Math.max(0, root.currentPage - 1)
+                onClicked: root.pageRequested(-1)
             }
         }
         Text {
@@ -177,7 +178,7 @@ Rectangle {
                 id: nextArea
                 anchors.fill: parent
                 enabled: root.currentPage < root.pageCount - 1
-                onClicked: root.currentPage = Math.min(root.pageCount - 1, root.currentPage + 1)
+                onClicked: root.pageRequested(1)
             }
         }
     }

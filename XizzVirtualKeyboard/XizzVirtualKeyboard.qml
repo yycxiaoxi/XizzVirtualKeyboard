@@ -105,13 +105,13 @@ Rectangle {
                 return
             }
             if (v === " " && root.pinyinComposing) {
-                if (!root.pinyinEngine.select(0))
+                if (!root.pinyinEngine.selectCurrent())
                     root.pinyinEngine.commitRaw()
                 return
             }
             if (root.pinyinComposing && v.length === 1) {
-                // 拼音组合中按标点：先上屏首选，再插入标点
-                if (!root.pinyinEngine.select(0))
+                // 拼音组合中按标点：先上屏当前高亮候选，再插入标点
+                if (!root.pinyinEngine.selectCurrent())
                     root.pinyinEngine.commitRaw()
             }
         }
@@ -136,7 +136,7 @@ Rectangle {
     }
     function submitKey() {
         if (root.pinyinEnabled && root.pinyinComposing) {
-            if (!root.pinyinEngine.select(0))
+            if (!root.pinyinEngine.selectCurrent())
                 root.pinyinEngine.commitRaw()
             return
         }
@@ -201,7 +201,10 @@ Rectangle {
                 preedit: root.pinyinPreedit
                 candidates: root.pinyinCandidates
                 pinyinEnabled: root.pinyinEnabled
+                selectedIndex: root.pinyinEngine ? root.pinyinEngine.selectedIndex : 0
+                pageSize: root.pinyinEngine ? root.pinyinEngine.pageSize : 6
                 onCandidateClicked: root.selectPinyin(index)
+                onPageRequested: if (root.pinyinEngine) root.pinyinEngine.movePage(delta)
                 onToggleMode: root.togglePinyin()
                 onCommitRawRequested: if (root.pinyinEngine) root.pinyinEngine.commitRaw()
             }
