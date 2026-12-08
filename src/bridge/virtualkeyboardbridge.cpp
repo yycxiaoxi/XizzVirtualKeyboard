@@ -4,8 +4,11 @@
 #include <QByteArray>
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QEvent>
 #include <QGuiApplication>
 #include <QInputMethod>
+#include <QInputMethodEvent>
+#include <QKeyEvent>
 #include <QQmlEngine>
 
 // Wiring without host code: this whole library lives inside the platform
@@ -178,6 +181,54 @@ void XizzVirtualKeyboardBridge::setFocusItem(QObject *item)
         return;
     m_focusItem = item;
     emit focusItemChanged();
+}
+
+void XizzVirtualKeyboardBridge::setExternalKeyCapture(bool on)
+{
+    if (m_externalKeyCapture == on)
+        return;
+    m_externalKeyCapture = on;
+    // 全屏编辑区出现时才装过滤器；关闭后保留过滤器，只靠标志位短路，
+    // 避免反复 install/remove 与 QML active 抖动互相踩踏。
+    if (on && !m_keyFilterInstalled && qApp) {
+        qApp->installEventFilter(this);
+        m_keyFilterInstalled = true;
+    }
+    emit externalKeyCaptureChanged();
+}
+
+bool XizzVirtualKeyboardBridge::eventFilter(QObject *watched, QEvent *event)
+{
+    Q_UNUSED(watched)
+    if (!m_externalKeyCapture)
+        return false;
+
+    switch (event->type()) {
+    case QEvent::ShortcutOverride:
+        // 编辑期间实体键盘只服务全屏编辑区；不覆盖的话宿主 QShortcut
+        // 会在按键送达焦点控件前先触发（例如登录/页面热键）。
+        return true;
+    case QEvent::KeyPress: {
+        auto *ke = static_cast<QKeyEvent *>(event);
+        emit externalKeyPressed(ke->key(), int(ke->modifiers()),
+                                ke->text(), ke->isAutoRepeat());
+        return true;
+    }
+    case QEvent::KeyRelease:
+        // 按下已被吞掉，释放也必须吞，否则宿主会收到无对应按下的抬起。
+        return true;
+    case QEvent::InputMethod: {
+        // 实体键盘经输入法提交的文本（死键/组合键/中文输入上屏）也必须
+        // 落在编辑区。preedit 不转发：宿主输入框在面板下方，部分输入法
+        // 会在那里画预编辑串，吞掉可避免与编辑区内容打架。
+        auto *ime = static_cast<QInputMethodEvent *>(event);
+        if (!ime->commitString().isEmpty())
+            emit externalTextCommitted(ime->commitString());
+        return true;
+    }
+    default:
+        return false;
+    }
 }
 
 void XizzVirtualKeyboardBridge::setSurroundingText(const QString &text)

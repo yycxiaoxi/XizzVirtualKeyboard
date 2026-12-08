@@ -8,6 +8,8 @@ import QtQuick.Layouts 1.15
 // 有意不抢焦点（readOnly + focus:false）：宿主输入框保持 activeFocus，避免
 // editingFinished / focus=false 之类的副作用；光标与选区由本组件自绘，
 // 文本编辑通过 TextEdit 的 insert()/remove() 增量完成。
+// 外接实体键盘：编辑区 active 时由 bridge 的应用级事件过滤器截获后转发到
+// handleExternalKey()，因此输入落在编辑区、不会改写面板下方仍持有焦点的宿主框。
 Item {
     id: root
     property var hostItem: null
@@ -59,10 +61,20 @@ Item {
     signal finished()
     // 用户主动"完成"（区别于焦点切走/宿主收起导致的被动关闭）
     signal accepted()
+    // 用户主动"取消"：丢弃本次编辑并还原打开前的内容
+    signal cancelled()
+    // 打开编辑区时的宿主快照：取消时按此还原（编辑期间宿主文本不被改写，
+    // 只有焦点切走/回车完成等主动提交路径才会落盘）。
+    property string _originalText: ""
+    property int _originalCursor: 0
+    property int _originalAnchor: -1
 
     readonly property color accentColor: "#00C7A0"
     readonly property color inkColor: "#1A1A1A"
     readonly property color subColor: "#8A9099"
+    // 右侧操作区设计宽度：粘贴/眼睛 56 + 间距 8 + 取消 72 + 右边距 14。
+    // 多行没有"回车即提交"的捷径，额外保留 间距 8 + 完成 72。
+    readonly property real actionAreaWidth: 150 + (multiLine ? 80 : 0)
     function px(v) { return Math.round(v * uiScale) }
 
     // ---------------- public API ----------------
@@ -90,6 +102,9 @@ Item {
             cursorPos = c
             anchorPos = (c === lo) ? hi : lo
         }
+        _originalText = editText
+        _originalCursor = cursorPos
+        _originalAnchor = anchorPos
         textArea.text = masked ? maskedDisplay(editText) : editText
         active = true
         pasteBubbleVisible = false
@@ -106,6 +121,52 @@ Item {
         active = false
         accepted()
         finished()
+    }
+
+    // 用户点"取消"（或实体键盘 Esc）：丢弃本次编辑，还原到打开编辑区前的内容
+    function cancel() {
+        if (!active) return
+        reveal = false
+        revertHost()
+        // 编辑区自身也回到打开时内容，收起动画期间不闪现被丢弃的输入
+        editText = _originalText
+        cursorPos = Math.max(0, Math.min(_originalCursor, _originalText.length))
+        anchorPos = _originalAnchor
+        textArea.text = masked ? maskedDisplay(editText) : editText
+        syncSelection()
+        active = false
+        cancelled()
+        finished()
+    }
+
+    // 取消时还原快照。编辑期间宿主文本通常没动（只有 commit/commitNow 才写），
+    // 因此只在检测到宿主已变化时才回写，避免无谓打断宿主的 text 绑定。
+    function revertHost() {
+        var host = hostItem
+        if (!host || host.text === undefined) {
+            // 非 QML 宿主从未被本组件直写，取消无需补偿
+            return
+        }
+        var changed = String(host.text) !== _originalText
+        if (changed)
+            host.text = _originalText
+        // 光标/选区也回到打开编辑区时的快照；有选区时 select() 已含光标，
+        // 无选区时先 deselect() 再落光标，避免把选区又折回锚点。
+        if (_originalAnchor >= 0 && host.select) {
+            var a = Math.max(0, Math.min(_originalAnchor, _originalText.length))
+            var b = Math.max(0, Math.min(_originalCursor, _originalText.length))
+            host.select(Math.min(a, b), Math.max(a, b))
+        } else {
+            if (host.deselect)
+                host.deselect()
+            if (host.cursorPosition !== undefined) {
+                var c = Math.max(0, Math.min(_originalCursor, _originalText.length))
+                if (host.cursorPosition !== c)
+                    host.cursorPosition = c
+            }
+        }
+        if (changed && bridge && bridge.refreshFocus)
+            bridge.refreshFocus()
     }
 
     // 被动关闭（焦点切走 / 宿主收起）：只提交，不触发"完成"流程
@@ -293,6 +354,161 @@ Item {
         caretTimer.restart()
     }
 
+    // ---------------- 实体键盘 ----------------
+    // 编辑区刻意不抢焦点（宿主保持 activeFocus，避免 editingFinished 等副作用），
+    // 所以实体键盘的 KeyPress 默认落到被面板盖住的宿主控件，编辑区看不到。
+    // 编辑区 active 期间由 bridge 在应用层截获按键/输入法提交文本，转到这里消费；
+    // 宿主文本仍只在本组件 commit()/revertHost() 时改写。
+
+    function syncExternalKeyCapture() {
+        if (bridge && typeof bridge.setExternalKeyCapture === "function")
+            bridge.setExternalKeyCapture(active)
+    }
+
+    function selectAll() {
+        if (!active || editText.length === 0) return
+        anchorPos = 0
+        cursorPos = editText.length
+        syncSelection()
+        layoutTimer.restart()
+        caretTimer.restart()
+    }
+
+    // 移动光标；extend=true 时保持原锚点形成 Shift 选区
+    function moveCursorTo(pos, extend) {
+        if (!active) return
+        var old = cursorPos
+        var p = Math.max(0, Math.min(pos, editText.length))
+        cursorPos = p
+        if (extend) {
+            if (anchorPos < 0) anchorPos = old
+            if (anchorPos === cursorPos) anchorPos = -1
+        } else {
+            anchorPos = -1
+        }
+        syncSelection()
+        layoutTimer.restart()
+        caretTimer.restart()
+    }
+
+    // 上/下键：按当前光标行的横向位置落到相邻行
+    function moveLine(delta, extend) {
+        if (!active) return
+        var r = textArea.positionToRectangle(cursorPos)
+        var x = r.x + Math.max(1, r.width / 2)
+        var y = r.y + (delta < 0 ? -r.height * 0.5 : r.height * 1.5)
+        var p = textArea.positionAt(Math.max(0, Math.min(x, textArea.width)),
+                                    Math.max(0, Math.min(y, textArea.height)))
+        moveCursorTo(p, extend)
+    }
+
+    // 删除 [start, end)，掩码与非掩码共用；光标落到区间起点
+    function removeRange(start, end) {
+        var a = Math.max(0, Math.min(start, editText.length))
+        var b = Math.max(a, Math.min(end, editText.length))
+        if (b <= a) return
+        if (masked) {
+            editText = editText.slice(0, a) + editText.slice(b)
+            cursorPos = a
+            anchorPos = -1
+            refreshMaskedDisplay()
+            return
+        }
+        textArea.remove(a, b)
+        editText = textArea.text
+        cursorPos = a
+        anchorPos = -1
+        syncSelection()
+        layoutTimer.restart()
+        caretTimer.restart()
+    }
+
+    function deleteForward() {
+        if (!active) return
+        if (hasSelection)
+            removeRange(selStart, selEnd)
+        else if (cursorPos < editText.length)
+            removeRange(cursorPos, cursorPos + 1)
+    }
+
+    // Ctrl+←/→ 的词边界：按空白分段，连续空白一并跨过
+    function wordBoundary(pos, dir) {
+        var s = editText
+        if (dir < 0) {
+            while (pos > 0 && /\s/.test(s.charAt(pos - 1))) pos--
+            while (pos > 0 && !/\s/.test(s.charAt(pos - 1))) pos--
+        } else {
+            while (pos < s.length && /\s/.test(s.charAt(pos))) pos++
+            while (pos < s.length && !/\s/.test(s.charAt(pos))) pos++
+        }
+        return pos
+    }
+
+    function deleteWord(dir) {
+        if (!active) return
+        if (hasSelection) {
+            removeRange(selStart, selEnd)
+            return
+        }
+        var from = dir < 0 ? wordBoundary(cursorPos, -1) : cursorPos
+        var to = dir < 0 ? cursorPos : wordBoundary(cursorPos, 1)
+        if (to > from)
+            removeRange(from, to)
+    }
+
+    // 实体键盘主入口：bridge 截获 KeyPress 后原样转发 Qt::Key / 修饰键 / 可打印文本
+    function handleExternalKey(key, modifiers, text, autoRepeat) {
+        if (!active) return
+        var ctrl = (modifiers & Qt.ControlModifier) !== 0
+        var shift = (modifiers & Qt.ShiftModifier) !== 0
+        var alt = (modifiers & Qt.AltModifier) !== 0
+        // AltGr 在部分平台表现为 Ctrl+Alt，此时让文本走可打印字符分支
+        if (ctrl && !alt) {
+            switch (key) {
+            case Qt.Key_A: selectAll(); return
+            case Qt.Key_C: copySelection(); return
+            case Qt.Key_X: cutSelection(); return
+            case Qt.Key_V: pasteClipboard(); return
+            case Qt.Key_Left: moveCursorTo(wordBoundary(cursorPos, -1), shift); return
+            case Qt.Key_Right: moveCursorTo(wordBoundary(cursorPos, 1), shift); return
+            case Qt.Key_Backspace: deleteWord(-1); return
+            case Qt.Key_Delete: deleteWord(1); return
+            // 多行也能用 Ctrl+Enter 提交（等价于点"完成"）
+            case Qt.Key_Return:
+            case Qt.Key_Enter:
+                finish(); return
+            }
+        }
+        switch (key) {
+        case Qt.Key_Backspace: backspace(); return
+        case Qt.Key_Delete: deleteForward(); return
+        case Qt.Key_Left: moveCursorTo(cursorPos - 1, shift); return
+        case Qt.Key_Right: moveCursorTo(cursorPos + 1, shift); return
+        case Qt.Key_Up: moveLine(-1, shift); return
+        case Qt.Key_Down: moveLine(1, shift); return
+        case Qt.Key_Home: moveCursorTo(0, shift); return
+        case Qt.Key_End: moveCursorTo(editText.length, shift); return
+        case Qt.Key_Return:
+        case Qt.Key_Enter:
+            newline(); return
+        case Qt.Key_Escape:
+            cancel(); return
+        case Qt.Key_Tab:
+            if (multiLine) insert("\t")
+            return
+        }
+        if (!text || text.length === 0) return
+        // QKeyEvent::text() 已含 Shift/AltGr/CapsLock 结果；剔除控制字符
+        var out = ""
+        for (var i = 0; i < text.length; ++i) {
+            var ch = text.charAt(i)
+            if (ch >= " " && ch !== "\u007f")
+                out += ch
+        }
+        if (out.length > 0)
+            insert(out)
+    }
+
     // ---------------- internals ----------------
 
     function syncSelection() {
@@ -390,9 +606,10 @@ Item {
             Text {
                 text: root.headerTitle
                 elide: Text.ElideRight
-                // 右侧操作区固定占 150（粘贴/眼睛 56 + 间距 8 + 完成 72 + 右边距 14）；
+                // 右侧操作区宽度随单行/多行变化（见 actionAreaWidth）；
                 // 标题只占剩余宽度，徽标与字数仍紧跟标题，不被推到右侧。
-                Layout.maximumWidth: Math.max(0, header.width - root.px(18 + 150 + 10)
+                Layout.maximumWidth: Math.max(0, header.width
+                                              - root.px(18 + root.actionAreaWidth + 10)
                                               - modeBadge.implicitWidth - countText.implicitWidth
                                               - root.px(16))
                 font.pixelSize: root.px(18)
@@ -427,7 +644,7 @@ Item {
 
         Rectangle {
             id: pasteBtn
-            anchors.right: doneBtn.left
+            anchors.right: cancelBtn.left
             anchors.rightMargin: root.px(8)
             anchors.verticalCenter: parent.verticalCenter
             visible: !root.masked
@@ -453,7 +670,7 @@ Item {
         Rectangle {
             id: revealBtn
             visible: root.masked
-            anchors.right: doneBtn.left
+            anchors.right: cancelBtn.left
             anchors.rightMargin: root.px(8)
             anchors.verticalCenter: parent.verticalCenter
             width: root.px(56)
@@ -475,8 +692,12 @@ Item {
             }
         }
 
+        // 多行输入没有"回车即提交"：保留绿色完成键，供 TextArea 主动落盘。
+        // 单行隐藏，头部只留取消（回车走 finish() 提交）。
         Rectangle {
             id: doneBtn
+            objectName: "doneBtn"
+            visible: root.multiLine
             anchors.right: parent.right
             anchors.rightMargin: root.px(14)
             anchors.verticalCenter: parent.verticalCenter
@@ -494,6 +715,33 @@ Item {
                 id: doneArea
                 anchors.fill: parent
                 onClicked: root.finish()
+            }
+        }
+
+        // 取消：丢弃本次编辑并还原打开前内容
+        Rectangle {
+            id: cancelBtn
+            objectName: "cancelBtn"
+            anchors.right: root.multiLine ? doneBtn.left : parent.right
+            anchors.rightMargin: root.multiLine ? root.px(8) : root.px(14)
+            anchors.verticalCenter: parent.verticalCenter
+            width: root.px(72)
+            height: root.px(34)
+            radius: root.px(9)
+            color: cancelArea.pressed ? "#E6EAEF" : "#F2F4F7"
+            border.color: "#DCE1E7"
+            border.width: 1
+            Text {
+                anchors.centerIn: parent
+                text: root.english ? "Cancel" : "取消"
+                font.pixelSize: root.px(15)
+                font.weight: Font.Medium
+                color: "#4A5563"
+            }
+            MouseArea {
+                id: cancelArea
+                anchors.fill: parent
+                onClicked: root.cancel()
             }
         }
 
@@ -776,13 +1024,33 @@ Item {
 
     onHasSelectionChanged: layoutTimer.restart()
 
+    // 实体键盘捕获只在编辑区 active 期间开启，避免宿主普通输入框失焦/收键盘。
     onActiveChanged: {
+        root.syncExternalKeyCapture()
         if (active) {
             root._blinkOn = true
             caretTimer.restart()
             layoutTimer.restart()
         } else {
             caretTimer.stop()
+        }
+    }
+    onBridgeChanged: if (active) root.syncExternalKeyCapture()
+    Component.onDestruction: {
+        if (bridge && typeof bridge.setExternalKeyCapture === "function")
+            bridge.setExternalKeyCapture(false)
+    }
+
+    Connections {
+        target: root.bridge
+        ignoreUnknownSignals: true
+        function onExternalKeyPressed(key, modifiers, text, autoRepeat) {
+            if (root.active)
+                root.handleExternalKey(key, modifiers, text, autoRepeat)
+        }
+        function onExternalTextCommitted(text) {
+            if (root.active && text.length > 0)
+                root.insert(text)
         }
     }
 }

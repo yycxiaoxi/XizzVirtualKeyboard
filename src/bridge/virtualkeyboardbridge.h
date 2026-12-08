@@ -6,6 +6,8 @@
 #include <QRectF>
 #include <QLocale>
 
+class QEvent;
+
 #if __has_include("virtualkeyboard_export.h")
 #include "virtualkeyboard_export.h"
 #elif __has_include("XizzVirtualKeyboard/virtualkeyboard_export.h")
@@ -28,6 +30,9 @@ class XIZZVIRTUALKEYBOARD_EXPORT XizzVirtualKeyboardBridge : public QObject
     Q_PROPERTY(QString surroundingText READ surroundingText NOTIFY surroundingChanged)
     Q_PROPERTY(bool isPassword READ isPassword NOTIFY isPasswordChanged)
     Q_PROPERTY(int inputMethodHints READ inputMethodHints NOTIFY inputMethodHintsChanged)
+    // 全屏编辑区打开时接管实体键盘：宿主输入框保持焦点不动，此处先在应用层
+    // 截获按键，再由 QML 编辑区消费，避免实体键盘改写被面板盖住的宿主控件。
+    Q_PROPERTY(bool externalKeyCapture READ externalKeyCapture NOTIFY externalKeyCaptureChanged)
     // 当前焦点文本控件（QML TextInput/TextEdit 时可直接读写 text/cursor/selection）。
     // 全屏编辑模式据此回写宿主输入框；非 QML 宿主为 QWidget，无 text 属性，面板自动隐藏入口。
     Q_PROPERTY(QObject *focusItem READ focusItem NOTIFY focusItemChanged)
@@ -67,9 +72,13 @@ public:
     // 全屏编辑的复制/粘贴：QML 没有剪贴板 API，统一走 bridge
     Q_INVOKABLE QString clipboardText() const;
     Q_INVOKABLE void setClipboardText(const QString &text);
+    // 实体键盘捕获开关：全屏编辑区 active 时开，关闭/取消/完成后关。
+    // 打开时安装应用级事件过滤器（幂等），此后仅开关标志，不再反复装/卸。
+    Q_INVOKABLE void setExternalKeyCapture(bool on);
     QString surroundingText() const { return m_surroundingText; }
     bool isPassword() const { return m_isPassword; }
     int inputMethodHints() const { return m_inputMethodHints; }
+    bool externalKeyCapture() const { return m_externalKeyCapture; }
     void setIsPassword(bool v);
     void setInputMethodHints(int hints);
     QObject *focusItem() const { return m_focusItem; }
@@ -94,6 +103,14 @@ signals:
     void focusItemChanged();
     // QML 直写宿主文本后请求输入上下文重新查询 surrounding/cursor。
     void refreshFocusRequested();
+    // 实体键盘按键/输入法提交文本：参数为 Qt::Key、Qt::KeyboardModifiers 与
+    // QKeyEvent::text()；autoRepeat 供编辑区按需区分长按连发。
+    void externalKeyPressed(int key, int modifiers, const QString &text, bool autoRepeat);
+    void externalTextCommitted(const QString &text);
+    void externalKeyCaptureChanged();
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     explicit XizzVirtualKeyboardBridge(QObject *parent = nullptr);
@@ -106,4 +123,6 @@ private:
     QPointer<QObject> m_focusItem;
     bool m_isPassword = false;
     int m_inputMethodHints = 0;
+    bool m_externalKeyCapture = false;
+    bool m_keyFilterInstalled = false;
 };

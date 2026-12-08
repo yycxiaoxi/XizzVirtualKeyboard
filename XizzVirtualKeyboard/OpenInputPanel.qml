@@ -78,6 +78,14 @@ Item {
         else { active = false; root.closed() }
     }
 
+    // "完成"/"取消"按钮：编辑区已自行 commit 或 revert，这里只负责收键盘。
+    function dismissEdit() {
+        if (bridge)
+            bridge.hideKeyboard()
+        else
+            editMode = false
+    }
+
     Connections {
         target: bridge
         function onVisibleChanged() {
@@ -183,13 +191,10 @@ Item {
         uiScale: root.uiScale
         english: root.english
         bridge: root.bridge
-        // 用户点"完成"：提交后直接收键盘
-        onAccepted: {
-            if (root.bridge)
-                root.bridge.hideKeyboard()
-            else
-                root.editMode = false
-        }
+        // 单行回车（提交）：回写后直接收键盘
+        onAccepted: root.dismissEdit()
+        // 用户点"取消"：编辑区已还原打开前内容，这里只收键盘
+        onCancelled: root.dismissEdit()
         onFinished: root.editMode = false
     }
 
